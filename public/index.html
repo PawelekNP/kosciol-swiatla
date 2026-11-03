@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Światła kościół — test</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2127; --line:#2d3139; --text:#e8e8ea; --dim:#9aa0a8; --accent:#3fb950; --red:#e5534b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--line); gap:12px; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  main { max-width:1000px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { font-size:15px; margin:0 0 4px; }
+  p.hint { color:var(--dim); font-size:13px; margin:0 0 12px; }
+  button, select, input[type=number] { background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 12px; font-size:14px; }
+  button { cursor:pointer; }
+  button:hover { border-color:#555; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #blackout { background:var(--red); border:none; font-weight:600; padding:10px 18px; }
+  .status { font-size:13px; padding:4px 10px; border-radius:20px; background:#2a2e36; }
+  .status.ok { background:#1f3a26; color:#7ee08f; }
+  .status.err { background:#3d1f1f; color:#ff9b94; }
+  .faders { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
+  .fader { background:#181a1f; border:1px solid var(--line); border-radius:8px; padding:10px; text-align:center; }
+  .fader label { display:block; font-size:12px; color:var(--dim); margin-bottom:6px; }
+  .fader input[type=range] { width:100%; }
+  .fader .val { font-variant-numeric:tabular-nums; font-size:13px; margin-top:4px; }
+  .panel-row { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .swatch { width:46px; height:46px; border-radius:6px; border:1px solid var(--line); }
+  .err-text { color:#ff9b94; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💡 Światła kościół <span style="color:var(--dim);font-weight:400">— etap 1 (test)</span></h1>
+  <div class="row">
+    <span id="status" class="status">…</span>
+    <button id="blackout">⏻ WSZYSTKO OFF</button>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>1. Połączenie z interfejsem USB</h2>
+    <p class="hint">Najpierw <b>zamknij QLC+</b> (tylko jeden program naraz może używać interfejsu). Wybierz port z dopiskiem „FTDI” i kliknij Połącz.</p>
+    <div class="row">
+      <select id="ports"><option>Szukam portów…</option></select>
+      <button id="refresh">↻ Odśwież</button>
+      <button id="connect">Połącz</button>
+      <button id="disconnect">Rozłącz</button>
+    </div>
+    <div id="connError" class="err-text"></div>
+  </section>
+
+  <section>
+    <h2>2. PC-ty (dimmer, kanały 1–4)</h2>
+    <p class="hint">Przesuń suwak — odpowiednia lampa powinna się rozjaśnić.</p>
+    <div class="faders" id="dimmers"></div>
+  </section>
+
+  <section>
+    <h2>3. Panele LED (test koloru)</h2>
+    <p class="hint">Zakładam tryb 24 kanały = 8 segmentów × (R,G,B) od adresu panelu. Jeśli kolory wyjdą dziwnie — nic nie szkodzi, sprawdzimy kanały w punkcie 4.</p>
+    <div id="panels"></div>
+  </section>
+
+  <section>
+    <h2>4. Tester kanałów</h2>
+    <p class="hint">Wpisz adres początkowy i ruszaj suwakami, żeby sprawdzić, co robi każdy kanał.</p>
+    <div class="row" style="margin-bottom:12px">
+      Od kanału <input type="number" id="testStart" value="67" min="1" max="489" style="width:90px">
+      <button id="prev">◀ −24</button><button id="next">+24 ▶</button>
+      <button id="zeroTest">Wyzeruj te kanały</button>
+    </div>
+    <div class="faders" id="tester"></div>
+  </section>
+</main>
+
+<script>
+const PANELS = [ { name: 'Panele — adres 67', addr: 67 }, { name: 'Panele — adres 92', addr: 92 } ];
+let channels = new Array(512).fill(0);
+let pending = {};
+let sendScheduled = false;
+
+function send(values) {
+  Object.assign(pending, values);
+  for (const [ch, v] of Object.entries(values)) channels[ch - 1] = v;
+  if (sendScheduled) return;
+  sendScheduled = true;
+  setTimeout(async () => {
+    const body = { values: pending };
+    pending = {}; sendScheduled = false;
+    try { await fetch('/api/channels', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) }); } catch {}
+  }, 30);
+}
+
+function fader(container, label, ch, onChange) {
+  const el = document.createElement('div');
+  el.className = 'fader';
+  el.innerHTML = `<label>${label}</label><input type="range" min="0" max="255" value="${channels[ch-1]}"><div class="val">${channels[ch-1]}</div>`;
+  const input = el.querySelector('input'), val = el.querySelector('.val');
+  input.addEventListener('input', () => {
+    val.textContent = input.value;
+    send({ [ch]: Number(input.value) });
+    onChange && onChange();
+  });
+  el.sync = () => { input.value = channels[ch-1]; val.textContent = channels[ch-1]; };
+  container.appendChild(el);
+  return el;
+}
+
+// --- dimmery
+const dimmerFaders = [];
+function buildDimmers() {
+  const box = document.getElementById('dimmers'); box.innerHTML = '';
+  for (let i = 1; i <= 4; i++) dimmerFaders.push(fader(box, `PC ${i} (kanał ${i})`, i));
+}
+
+// --- panele
+function buildPanels() {
+  const box = document.getElementById('panels'); box.innerHTML = '';
+  PANELS.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'panel-row';
+    row.innerHTML = `<b style="min-width:170px">${p.name}</b>
+      <input type="color" value="#ffffff">
+      <span>Jasność</span><input type="range" min="0" max="100" value="0" style="width:160px">
+      <span class="pct">0%</span>
+      <button data-off>Wyłącz</button>`;
+    const color = row.querySelector('input[type=color]');
+    const bright = row.querySelector('input[type=range]');
+    const pct = row.querySelector('.pct');
+    const apply = () => {
+      const hex = color.value, k = Number(bright.value) / 100;
+      const r = parseInt(hex.slice(1,3),16)*k, g = parseInt(hex.slice(3,5),16)*k, b = parseInt(hex.slice(5,7),16)*k;
+      const vals = {};
+      for (let s = 0; s < 8; s++) { vals[p.addr + s*3] = Math.round(r); vals[p.addr + s*3 + 1] = Math.round(g); vals[p.addr + s*3 + 2] = Math.round(b); }
+      pct.textContent = bright.value + '%';
+      send(vals);
+      syncTester();
+    };
+    color.addEventListener('input', apply);
+    bright.addEventListener('input', apply);
+    row.querySelector('[data-off]').onclick = () => { bright.value = 0; apply(); };
+    box.appendChild(row);
+  });
+}
+
+// --- tester
+let testerFaders = [];
+function buildTester() {
+  const box = document.getElementById('tester'); box.innerHTML = '';
+  const start = Math.max(1, Math.min(489, Number(document.getElementById('testStart').value) || 1));
+  testerFaders = [];
+  for (let ch = start; ch < start + 24 && ch <= 512; ch++) testerFaders.push(fader(box, `Kanał ${ch}`, ch));
+}
+function syncTester() { testerFaders.forEach(f => f.sync()); dimmerFaders.forEach(f => f.sync()); }
+
+document.getElementById('testStart').addEventListener('change', buildTester);
+document.getElementById('prev').onclick = () => { const i = document.getElementById('testStart'); i.value = Math.max(1, Number(i.value) - 24); buildTester(); };
+document.getElementById('next').onclick = () => { const i = document.getElementById('testStart'); i.value = Math.min(489, Number(i.value) + 24); buildTester(); };
+document.getElementById('zeroTest').onclick = () => {
+  const start = Number(document.getElementById('testStart').value); const vals = {};
+  for (let ch = start; ch < start + 24 && ch <= 512; ch++) vals[ch] = 0;
+  send(vals); syncTester();
+};
+
+// --- blackout
+document.getElementById('blackout').onclick = async () => {
+  await fetch('/api/blackout', { method:'POST' });
+  channels.fill(0); syncTester(); buildPanels();
+};
+
+// --- połączenie
+async function loadPorts() {
+  const sel = document.getElementById('ports');
+  const ports = await (await fetch('/api/ports')).json();
+  sel.innerHTML = ports.length
+    ? ports.map(p => `<option value="${p.path}">${p.path} ${p.isFtdi ? '— FTDI ✓' : ''} ${p.manufacturer} ${p.serialNumber ? '(S/N ' + p.serialNumber + ')' : ''}</option>`).join('')
+    : '<option value="">Nie znaleziono żadnego portu COM</option>';
+  const ftdi = ports.find(p => p.isFtdi); if (ftdi) sel.value = ftdi.path;
+}
+document.getElementById('refresh').onclick = loadPorts;
+document.getElementById('connect').onclick = async () => {
+  const p = document.getElementById('ports').value; if (!p) return;
+  await fetch('/api/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path: p }) });
+  updateStatus();
+};
+document.getElementById('disconnect').onclick = async () => { await fetch('/api/disconnect', { method:'POST' }); updateStatus(); };
+
+async function updateStatus() {
+  try {
+    const s = await (await fetch('/api/status')).json();
+    const el = document.getElementById('status');
+    if (s.connected) { el.className = 'status ok'; el.textContent = `● Połączono: ${s.port} · ${s.fps} kl/s`; }
+    else { el.className = 'status err'; el.textContent = '● Brak połączenia z interfejsem'; }
+    document.getElementById('connError').textContent = s.error || '';
+  } catch {
+    const el = document.getElementById('status'); el.className = 'status err'; el.textContent = '● Program nie odpowiada';
+  }
+}
+
+(async () => {
+  try { channels = await (await fetch('/api/channels')).json(); } catch {}
+  buildDimmers(); buildPanels(); buildTester();
+  loadPorts(); updateStatus(); setInterval(updateStatus, 1500);
+})();
+</script>
+</body>
+</html>
