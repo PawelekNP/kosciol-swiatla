@@ -44,7 +44,7 @@
 <main>
   <section>
     <h2>1. Połączenie z interfejsem USB</h2>
-    <p class="hint">Najpierw <b>zamknij QLC+</b> (tylko jeden program naraz może używać interfejsu). Wybierz port z dopiskiem „FTDI” i kliknij Połącz.</p>
+    <p class="hint">Najpierw <b>zamknij QLC+</b> (tylko jeden program naraz może używać interfejsu). Wybierz pozycję z gwiazdką ⭐ (FTDI — zalecane) i kliknij Połącz.</p>
     <div class="row">
       <select id="ports"><option>Szukam portów…</option></select>
       <button id="refresh">↻ Odśwież</button>
@@ -178,9 +178,9 @@ async function loadPorts() {
   const sel = document.getElementById('ports');
   const ports = await (await fetch('/api/ports')).json();
   sel.innerHTML = ports.length
-    ? ports.map(p => `<option value="${p.path}">${p.path} ${p.isFtdi ? '— FTDI ✓' : ''} ${p.manufacturer} ${p.serialNumber ? '(S/N ' + p.serialNumber + ')' : ''}</option>`).join('')
-    : '<option value="">Nie znaleziono żadnego portu COM</option>';
-  const ftdi = ports.find(p => p.isFtdi); if (ftdi) sel.value = ftdi.path;
+    ? ports.map(p => `<option value="${p.path}">${p.recommended ? '⭐ ' : ''}${p.label}</option>`).join('')
+    : '<option value="">Nie znaleziono żadnego interfejsu</option>';
+  const best = ports.find(p => p.recommended); if (best) sel.value = best.path;
 }
 document.getElementById('refresh').onclick = loadPorts;
 document.getElementById('connect').onclick = async () => {
@@ -195,7 +195,7 @@ async function updateStatus() {
     const s = await (await fetch('/api/status')).json();
     const el = document.getElementById('status');
     document.getElementById('ver').textContent = 'wersja ' + s.version;
-    if (s.connected) { el.className = 'status ok'; el.textContent = `● Połączono: ${s.port} · ${s.fps} kl/s · ramka ${s.frameMs} ms`; }
+    if (s.connected) { el.className = 'status ok'; el.textContent = `● Połączono (${s.mode}) · ${s.fps} kl/s · ramka ${s.frameMs} ms`; }
     else { el.className = 'status err'; el.textContent = '● Brak połączenia z interfejsem'; }
     document.getElementById('connError').textContent = s.error || '';
   } catch {

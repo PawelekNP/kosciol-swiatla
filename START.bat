@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Swiatla kosciol - etap 1
+title Swiatla kosciol
 
 where node >nul 2>nul
 if errorlevel 1 (
@@ -13,10 +13,8 @@ if errorlevel 1 (
   exit /b
 )
 
-if not exist node_modules (
-  echo  Pierwsze uruchomienie - instaluje potrzebne pliki, chwile to potrwa...
-  call npm install
-)
+echo  Sprawdzam potrzebne pliki...
+call npm install --no-audit --no-fund --loglevel=error
 
 start "" http://localhost:3300
 node server.js

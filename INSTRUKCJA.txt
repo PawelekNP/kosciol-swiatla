@@ -15,7 +15,7 @@ URUCHOMIENIE
 2. Kliknij dwa razy START.bat.
    - Za pierwszym razem chwilę się instaluje.
    - Sama otworzy się strona http://localhost:3300
-3. W punkcie 1 na stronie wybierz port z dopiskiem "FTDI" i kliknij "Połącz".
+3. W punkcie 1 na stronie wybierz pozycję z gwiazdką (FTDI — zalecane) i kliknij "Połącz".
    - U góry powinno pojawić się zielone "Połączono ... ~30 kl/s".
 4. W punkcie 2 przesuń suwak PC 1 — lampa powinna się rozjaśnić.
 5. W punkcie 3 ustaw kolor i jasność paneli.
