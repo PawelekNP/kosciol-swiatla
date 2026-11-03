@@ -1,6 +1,6 @@
 {
   "name": "kosciol-swiatla",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Etap 1: sterowanie DMX przez interfejs USB (Open DMX / FTDI) + strona testowa",
   "main": "server.js",
   "scripts": {

@@ -34,7 +34,7 @@
 </head>
 <body>
 <header>
-  <h1>💡 Światła kościół <span style="color:var(--dim);font-weight:400">— etap 1 (test)</span></h1>
+  <h1>💡 Światła kościół <span style="color:var(--dim);font-weight:400">— etap 1 (test) · <span id="ver">wersja ?</span></span></h1>
   <div class="row">
     <span id="status" class="status">…</span>
     <button id="blackout">⏻ WSZYSTKO OFF</button>
@@ -194,6 +194,7 @@ async function updateStatus() {
   try {
     const s = await (await fetch('/api/status')).json();
     const el = document.getElementById('status');
+    document.getElementById('ver').textContent = 'wersja ' + s.version;
     if (s.connected) { el.className = 'status ok'; el.textContent = `● Połączono: ${s.port} · ${s.fps} kl/s · ramka ${s.frameMs} ms`; }
     else { el.className = 'status err'; el.textContent = '● Brak połączenia z interfejsem'; }
     document.getElementById('connError').textContent = s.error || '';

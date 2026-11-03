@@ -7,6 +7,7 @@ const path = require('path');
 const { DmxOutput } = require('./dmx');
 
 const PORT = 3300;
+const VERSION = require('./package.json').version;
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 
 function loadConfig() {
@@ -38,7 +39,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (url.pathname === '/api/status' && req.method === 'GET') {
-      return sendJson(res, 200, dmx.status());
+      return sendJson(res, 200, { ...dmx.status(), version: VERSION });
     }
     if (url.pathname === '/api/ports' && req.method === 'GET') {
       return sendJson(res, 200, await DmxOutput.listPorts());
@@ -85,7 +86,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', async () => {
   console.log('');
-  console.log('  Światła kościół — etap 1');
+  console.log('  Światła kościół — wersja ' + VERSION);
   console.log('  Otwórz w przeglądarce:  http://localhost:' + PORT);
   console.log('  (Ctrl+C zamyka program)');
   console.log('');
