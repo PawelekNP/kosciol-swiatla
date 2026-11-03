@@ -93,21 +93,25 @@ class DmxOutput {
 
   async _loop() {
     const sleep = ms => new Promise(r => setTimeout(r, ms));
+    // Bez port.drain(): na Windowsie potrafi blokować bardzo długo i robić opóźnienia.
+    // Zamiast tego po wysłaniu czekamy tyle, ile fizycznie trwa nadanie 513 bajtów
+    // (513 × 44 µs ≈ 23 ms), i dopiero wtedy robimy kolejny BREAK.
     while (this.running && this.port) {
       const start = Date.now();
       try {
         await this._set({ brk: true });   // BREAK
         await sleep(1);
         await this._set({ brk: false });  // MAB
-        this.port.write(Buffer.from(this.values));
-        await this._drain();
+        await new Promise((res, rej) =>
+          this.port.write(Buffer.from(this.values), e => e ? rej(e) : res()));
         this._frames++;
       } catch (e) {
         this.lastError = 'Błąd wysyłania: ' + e.message;
         await sleep(500);
       }
       const elapsed = Date.now() - start;
-      await sleep(Math.max(0, 30 - elapsed)); // ok. 30 klatek/s
+      this.frameMs = elapsed;
+      await sleep(Math.max(1, 25 - elapsed));
     }
   }
 
@@ -116,6 +120,7 @@ class DmxOutput {
       connected: !!this.port,
       port: this.portPath,
       fps: this.fps,
+      frameMs: this.frameMs || 0,
       error: this.lastError
     };
   }
