@@ -109,9 +109,10 @@ class DmxOutput {
         this.lastError = 'Błąd wysyłania: ' + e.message;
         await sleep(500);
       }
-      const elapsed = Date.now() - start;
-      this.frameMs = elapsed;
-      await sleep(Math.max(1, 25 - elapsed));
+      // Zawsze czekamy pełny czas nadawania PO wysłaniu ramki, żeby kolejny BREAK
+      // nie uciął końcówki poprzedniej ramki (Windows ma zegar ~15 ms, więc liczymy z zapasem).
+      await sleep(26);
+      this.frameMs = Date.now() - start;
     }
   }
 
