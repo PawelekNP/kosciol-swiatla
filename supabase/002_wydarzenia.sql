@@ -14,3 +14,6 @@ select * from (values
   ('Młodzieżówka', '#a855f7', 2, '[]'::jsonb)
 ) v(name, color, sort, schedule)
 where not exists (select 1 from events);
+
+-- odśwież listę kolumn w API (żeby panel od razu widział zmiany)
+notify pgrst, 'reload schema';
