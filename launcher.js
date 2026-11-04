@@ -26,10 +26,10 @@ function run() {
   child.on('exit', (code) => {
     if (code === 43) { log('Program zatrzymany na życzenie.'); process.exit(0); }
     if (code === 42) {
-      log('Restart po aktualizacji...');
-      const fresh = spawn(process.execPath, [path.join(__dirname, 'launcher.js')], { cwd: __dirname, detached: true, stdio: 'ignore', windowsHide: true });
-      fresh.unref();
-      process.exit(0);
+      log('Restart po aktualizacji — uruchamiam nową wersję...');
+      delay = 2000;
+      setTimeout(run, 1500);
+      return;
     }
     if (Date.now() - started > 60000) delay = 2000; else delay = Math.min(delay * 2, 30000);
     log('Program zakończył się (kod ' + code + '), ponowne uruchomienie za ' + Math.round(delay / 1000) + ' s');
