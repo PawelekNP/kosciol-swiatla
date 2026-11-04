@@ -17,5 +17,6 @@ echo  Sprawdzam potrzebne pliki...
 call npm install --no-audit --no-fund --loglevel=error
 
 start "" http://localhost:3300
-node server.js
+echo  (To okno mozesz zminimalizowac. Lepiej: uruchom raz INSTALUJ.bat - wtedy program dziala w tle.)
+node launcher.js
 pause
