@@ -87,7 +87,8 @@ function activeSlot() {
   return i < 0 ? 0 : i + 1;
 }
 
-if (config.companionUrl === undefined) config.companionUrl = 'http://127.0.0.1:8000';
+// stara metoda (zmienne własne w Companionie) — domyślnie wyłączona, zastąpiona modułem
+if (config.companionUrl === undefined) config.companionUrl = null;
 const companion = new CompanionLink({
   getUrl: () => config.companionUrl || null,
   getState: () => ({ names: orderedScenes().slice(0, SLOTS).map(s => s.name), active: activeSlot(), master: player.master, event: eventStatus().activeEventName || '' })
@@ -127,7 +128,7 @@ function fullState() {
     scenes: scenesForUi(),
     event: eventStatus(),
     cloud: { ...cloud.status, email: cloud.email || null, configured: cloud.configured() },
-    companion: { url: config.companionUrl, ...companion.status },
+    companion: { url: config.companionUrl, ...companion.status, module: [...streamClients].some(r => r._companion) },
     pending: pendingSnapshot ? { publishedAt: pendingSnapshot.published_at, id: pendingSnapshot._publicationId } : null,
     lockDuringEvent: config.lockDuringEvent !== false,
     update: updater.status
@@ -164,6 +165,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write('retry: 2000\n\n');
       res.write('data: ' + JSON.stringify(fullState()) + '\n\n'); res._lastSent = Date.now();
+      res._companion = url.searchParams.get('client') === 'companion';
       streamClients.add(res);
       req.on('close', () => streamClients.delete(res));
       return;
@@ -178,7 +180,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/status' && req.method === 'GET') {
       return sendJson(res, 200, {
         ...dmx.status(), version: VERSION, player: player.status(),
-        companion: { url: config.companionUrl, ...companion.status },
+        companion: { url: config.companionUrl, ...companion.status, module: [...streamClients].some(r => r._companion) },
         event: eventStatus(),
         pending: pendingSnapshot ? { publishedAt: pendingSnapshot.published_at, id: pendingSnapshot._publicationId } : null,
         lockDuringEvent: config.lockDuringEvent !== false,

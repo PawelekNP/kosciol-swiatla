@@ -85,7 +85,7 @@ class SwiatlaInstance extends InstanceBase {
 	async runStream() {
 		this.abort = new AbortController()
 		try {
-			const res = await fetch(this.base() + '/api/stream', { signal: this.abort.signal })
+			const res = await fetch(this.base() + '/api/stream?client=companion', { signal: this.abort.signal })
 			if (!res.ok || !res.body) throw new Error('HTTP ' + res.status)
 			const dec = new TextDecoder()
 			let buf = ''

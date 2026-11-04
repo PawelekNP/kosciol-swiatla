@@ -135,7 +135,7 @@ function render() {
   const st = S;
   // statusy
   $('stLamps').className = 'dot ' + (st.dmx.connected ? 'ok' : 'err');
-  $('stDeck').className = 'dot ' + (!st.companion.url ? 'warn' : st.companion.ok ? 'ok' : 'err');
+  $('stDeck').className = 'dot ' + (st.companion.module || (st.companion.url && st.companion.ok) ? 'ok' : 'warn');
   $('stCloud').className = 'dot ' + (st.cloud.online ? 'ok' : st.cloud.configured ? 'warn' : 'err');
   // bieżące wydarzenie
   const ev = st.event;

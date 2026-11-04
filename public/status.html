@@ -50,8 +50,12 @@
     <section class="card tile">
       <h2><span class="dot" id="dDeck"></span>Stream Deck (Companion)</h2>
       <p id="tDeck">…</p>
-      <div class="row"><input class="in" id="compUrl" placeholder="http://192.168.50.37:8000"><button class="btn" id="compSave">Zapisz</button></div>
-      <small>Moduł do Companiona (gotowe przyciski scen): <a href="modul-companion-swiatla.tgz" download>pobierz plik modułu</a> → w Companionie: Modules → Import module package.</small>
+      <small>Moduł do Companiona: <a href="modul-companion-swiatla.tgz" download>pobierz plik modułu</a> → w Companionie: Modules → Import module package → Connections → „Światła kościół”.</small>
+      <details style="margin-top:6px"><summary class="muted2" style="cursor:pointer;font-size:13px">Zaawansowane: stara metoda (zmienne sw_1…)</summary>
+        <small style="display:block;margin:6px 0">Niepotrzebne, jeśli używasz modułu. Puste pole = wyłączone.</small>
+        <div class="row"><input class="in" id="compUrl" placeholder="(wyłączone)"><button class="btn" id="compSave">Zapisz</button></div>
+        <small id="tDeckOld"></small>
+      </details>
     </section>
 
     <section class="card tile">
@@ -99,8 +103,9 @@ Live.on(st => {
   $('cChange').classList.toggle('hidden', !c.configured || showLogin);
   // companion
   const k = st.companion;
-  dot('dDeck', !k.url ? 'warn' : k.ok ? 'ok' : 'err');
-  $('tDeck').textContent = !k.url ? 'Wyłączone' : k.ok ? 'Companion odbiera nazwy scen' : (k.lastError || 'Łączę…');
+  dot('dDeck', k.module ? 'ok' : 'warn');
+  $('tDeck').textContent = k.module ? 'Moduł Companiona połączony ✓' : 'Moduł Companiona nie jest połączony';
+  $('tDeckOld').textContent = !k.url ? 'Wyłączone.' : k.ok ? 'Działa: Companion odbiera zmienne.' : '⚠ ' + (k.lastError || 'Łączę…');
   const cu = $('compUrl'); if (document.activeElement !== cu && !cu._t) cu.value = k.url || '';
   // program
   const u = st.update || {};
