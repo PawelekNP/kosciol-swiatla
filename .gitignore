@@ -2,3 +2,5 @@ node_modules/
 config.json
 package-lock.json
 snapshot.json
+companion-module/pkg/
+companion-module/*.tgz

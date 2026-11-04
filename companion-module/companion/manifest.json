@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+  "id": "swiatla-kosciol",
+  "name": "Światła kościół",
+  "shortname": "swiatla",
+  "description": "Sterowanie programem świateł kościoła: sceny, wydarzenia, jasność",
+  "version": "0.0.0",
+  "license": "MIT",
+  "repository": "git+https://github.com/PawelekNP/kosciol-swiatla.git",
+  "bugs": "https://github.com/PawelekNP/kosciol-swiatla/issues",
+  "maintainers": [{ "name": "Paweł Przypaśniak" }],
+  "legacyIds": [],
+  "runtime": { "type": "node22", "api": "nodejs-ipc", "apiVersion": "0.0.0", "entrypoint": "../main.js" },
+  "manufacturer": "Światła kościół",
+  "products": ["Program świateł"],
+  "keywords": ["dmx", "lighting", "swiatla", "kosciol"]
+}

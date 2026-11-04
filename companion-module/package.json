@@ -1,0 +1,17 @@
+{
+  "name": "swiatla-kosciol",
+  "version": "1.0.0",
+  "main": "main.js",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "package": "companion-module-build"
+  },
+  "dependencies": {
+    "@companion-module/base": "~1.14.1"
+  },
+  "devDependencies": {
+    "@companion-module/tools": "^2.9.1"
+  },
+  "engines": { "node": "^22" }
+}
