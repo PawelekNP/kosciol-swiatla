@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Narzędzia techniczne — Światła</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+  section.card { padding: 18px 20px; }
+  h2 { margin: 0 0 6px; font-size: 18px; }
+  .hint { color: var(--dim); font-size: 14px; margin: 0 0 12px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  select, input[type=number] { height: 48px; border-radius: 10px; border: 1px solid var(--line2); background: var(--card2); padding: 0 12px; font-size: 15px; }
+  .faders { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .fader { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; }
+  .fader label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+  .fader input { width: 100%; } .fader .v { font-size: 13px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row"><a href="status.html" class="btn" style="text-decoration:none">‹ Wróć</a><h1 style="margin:0;font-size:24px">Narzędzia techniczne</h1>
+    <span class="muted" id="st" style="margin-left:auto"></span></div>
+
+  <section class="card">
+    <h2>Interfejs USB</h2>
+    <p class="hint">Zwykle niepotrzebne — program łączy się sam. Tylko jeden program naraz może używać interfejsu (zamknij QLC+).</p>
+    <div class="row"><select id="ports"></select><button class="btn" id="refresh">↻ Odśwież</button><button class="btn" id="connect">Połącz</button><button class="btn" id="disconnect">Rozłącz</button></div>
+    <p class="hint" id="err" style="color:#ff9b94;margin:8px 0 0"></p>
+  </section>
+
+  <section class="card">
+    <h2>Test kanałów</h2>
+    <p class="hint">Ręczne ustawienie kanału nadpisuje scenę do momentu włączenia kolejnej sceny.</p>
+    <div class="row" style="margin-bottom:12px">Od kanału <input type="number" id="start" value="1" min="1" max="489" style="width:100px">
+      <button class="btn" id="prev">◀ −24</button><button class="btn" id="next">+24 ▶</button></div>
+    <div class="faders" id="faders"></div>
+  </section>
+</div>
+<script src="live.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let channels = new Array(512).fill(0), pending = {}, timer = null;
+function send(ch, v) { pending[ch] = v; channels[ch - 1] = v; clearTimeout(timer); timer = setTimeout(() => { const b = pending; pending = {}; Live.post('/api/channels', { values: b }); }, 30); }
+function build() {
+  const box = $('faders'); box.innerHTML = '';
+  const s = Math.max(1, Math.min(489, Number($('start').value) || 1));
+  for (let ch = s; ch < s + 24; ch++) {
+    const el = document.createElement('div'); el.className = 'fader';
+    el.innerHTML = `<label>Kanał ${ch}</label><input type="range" min="0" max="255" value="${channels[ch-1]}"><div class="v">${channels[ch-1]}</div>`;
+    const r = el.querySelector('input'), v = el.querySelector('.v');
+    r.oninput = () => { v.textContent = r.value; send(ch, Number(r.value)); };
+    box.appendChild(el);
+  }
+}
+$('start').onchange = build;
+$('prev').onclick = () => { $('start').value = Math.max(1, Number($('start').value) - 24); build(); };
+$('next').onclick = () => { $('start').value = Math.min(489, Number($('start').value) + 24); build(); };
+async function loadPorts() {
+  const ports = await (await fetch('/api/ports')).json();
+  $('ports').innerHTML = ports.length ? ports.map(p => `<option value="${p.path}">${p.recommended ? '⭐ ' : ''}${Live.esc(p.label)}</option>`).join('') : '<option value="">Nie znaleziono interfejsu</option>';
+}
+$('refresh').onclick = loadPorts;
+$('connect').onclick = () => Live.post('/api/connect', { path: $('ports').value });
+$('disconnect').onclick = () => Live.post('/api/disconnect');
+Live.on(st => {
+  $('st').textContent = st.dmx.connected ? `Połączono (${st.dmx.mode}) · ${st.dmx.fps} kl/s · ramka ${st.dmx.frameMs} ms` : 'Brak połączenia z interfejsem';
+  $('err').textContent = st.dmx.error || '';
+});
+(async () => { try { channels = await (await fetch('/api/channels')).json(); } catch {} build(); loadPorts(); })();
+</script>
+</body>
+</html>

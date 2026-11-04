@@ -39,6 +39,7 @@ class Player {
   play(id, fadeOverrideMs) {
     const sc = this._scene(id);
     if (!sc) return false;
+    if (this.previewing) { this.previewing = false; this.fxSnap = null; this.mask = Render.intensityMask(this.snapshot || {}); }
     this.manual.clear();
     this.activeSceneId = id;
     this.fxScene = sc; this.fxFadingOut = false;
@@ -52,6 +53,23 @@ class Player {
     this.activeSceneId = null;
     this.fxFadingOut = true;
     this._fadeTo(new Array(512).fill(0), fadeMs);
+  }
+
+  // Podgląd z edytora (nie zmienia aktywnej sceny)
+  preview(scene, snap) {
+    this.previewing = true;
+    this.manual.clear();
+    this.fxScene = scene; this.fxFadingOut = false; this.fxSnap = snap || null;
+    this.mask = Render.intensityMask(snap || this.snapshot || {});
+    this._fadeTo(Render.sceneToChannels(snap || this.snapshot || {}, scene), 120);
+  }
+  stopPreview() {
+    if (!this.previewing) return;
+    this.previewing = false; this.fxSnap = null;
+    this.mask = Render.intensityMask(this.snapshot || {});
+    const sc = this.activeSceneId ? this._scene(this.activeSceneId) : null;
+    if (sc) { this.fxScene = sc; this._fadeTo(Render.sceneToChannels(this.snapshot, sc), 600); }
+    else { this.fxFadingOut = true; this._fadeTo(new Array(512).fill(0), 600); }
   }
 
   setMaster(pct) { this.master = Math.max(0, Math.min(100, Number(pct) || 0)); }
@@ -73,9 +91,10 @@ class Player {
     for (let i = 0; i < 512; i++) this.current[i] = this.from[i] + (this.target[i] - this.from[i]) * t;
     const out = this.out;
     for (let i = 0; i < 512; i++) out[i] = this.current[i];
-    if (this.fxScene && this.snapshot && Render.hasEffects(this.fxScene)) {
+    const fxSnap = this.fxSnap || this.snapshot;
+    if (this.fxScene && fxSnap && Render.hasEffects(this.fxScene)) {
       const w = this.fxFadingOut ? 1 - t : t;
-      if (w > 0) Render.applyEffects(this.snapshot, this.fxScene, out, Date.now(), w);
+      if (w > 0) Render.applyEffects(fxSnap, this.fxScene, out, Date.now(), w);
       else if (this.fxFadingOut) this.fxScene = null;
     }
     for (let i = 0; i < 512; i++) {
@@ -88,7 +107,7 @@ class Player {
 
   status() {
     const sc = this.activeSceneId ? this._scene(this.activeSceneId) : null;
-    return { activeSceneId: this.activeSceneId, activeSceneName: sc ? sc.name : null, master: this.master };
+    return { activeSceneId: this.activeSceneId, activeSceneName: sc ? sc.name : null, master: this.master, previewing: !!this.previewing };
   }
 }
 

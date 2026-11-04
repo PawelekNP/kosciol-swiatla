@@ -3,161 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Światła kościół — panel</title>
+<title>Światła — panel edycji</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  :root { --bg:#14161a; --card:#1e2127; --card2:#181a1f; --line:#2d3139; --text:#e8e8ea; --dim:#9aa0a8; --accent:#3fb950; --accent2:#2f8f3e; --red:#e5534b; --warn:#d29922; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
-  button, select, input { font:inherit; }
-  button, select, input[type=text], input[type=number], input[type=email], input[type=password] {
-    background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 11px; font-size:14px; }
-  button { cursor:pointer; }
-  button:hover { border-color:#5a606b; }
-  button.primary { background:var(--accent2); border-color:var(--accent2); color:#fff; font-weight:600; }
-  button.danger { color:#ff9b94; }
-  button.small { padding:4px 8px; font-size:13px; }
-  .hidden { display:none !important; }
-  header { display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  header h1 { font-size:17px; margin:0; margin-right:auto; }
-  header .dim { color:var(--dim); font-weight:400; font-size:13px; }
-  nav { display:flex; gap:4px; padding:10px 20px 0; border-bottom:1px solid var(--line); }
-  nav button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:10px 14px; color:var(--dim); }
-  nav button.active { color:var(--text); border-bottom-color:var(--accent); }
-  main { padding:20px; max-width:1300px; margin:0 auto; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .hint { color:var(--dim); font-size:13px; }
-  .pill { font-size:12px; padding:3px 9px; border-radius:20px; background:#2a2e36; color:var(--dim); }
-  .pill.warn { background:#3a2f12; color:#f0c674; }
-  .pill.ok { background:#1f3a26; color:#7ee08f; }
-  /* logowanie */
-  #login { max-width:360px; margin:80px auto; display:grid; gap:10px; }
-  #login input { width:100%; }
-  /* sceny */
-  .scenes-layout { display:grid; grid-template-columns:240px 1fr; gap:16px; }
-  @media (max-width:800px){ .scenes-layout { grid-template-columns:1fr; } }
-  .scene-list { display:flex; flex-direction:column; gap:6px; }
-  .scene-item { display:flex; align-items:center; gap:8px; padding:9px 10px; border-radius:8px; background:var(--card2); border:1px solid var(--line); cursor:pointer; }
-  .scene-item.active { border-color:var(--accent); }
-  .scene-item .dots { display:flex; gap:3px; margin-left:auto; }
-  .scene-item .dots span { width:9px; height:9px; border-radius:50%; border:1px solid #0006; }
-  .fixtures-grid { align-items:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; margin-top:14px; }
-  .fx { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; gap:10px; }
-  .fx-head { display:flex; align-items:center; gap:10px; }
-  .fx-head b { font-size:14px; }
-  .swatch { width:40px; height:40px; border-radius:8px; border:1px solid var(--line); flex:none; }
-  .segs { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; }
-  .segs div { height:14px; border-radius:3px; border:1px solid #0006; }
-  .ctrl { display:grid; grid-template-columns:80px 1fr 44px; gap:8px; align-items:center; font-size:13px; }
-  .ctrl input[type=range] { width:100%; }
-  .ctrl .v { text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
-  input[type=color] { width:44px; height:32px; border:1px solid var(--line); border-radius:6px; background:none; padding:2px; }
-  .seg-pickers { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
-  .seg-pickers label { font-size:11px; color:var(--dim); display:grid; gap:2px; justify-items:center; }
-  details summary { cursor:pointer; color:var(--dim); font-size:13px; }
+  body { min-height: 100vh; }
+  header { height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header .logo { font-size: 20px; font-weight: 700; }
+  nav { display: flex; gap: 4px; margin-left: 12px; }
+  nav button { padding: 10px 14px; border-radius: 10px; border: none; background: none; color: var(--dim); font-size: 15px; }
+  nav button.active { color: var(--text); background: var(--hover); font-weight: 600; }
+  #pubStatus { margin-left: auto; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .who { font-size: 13px; color: var(--dim2); }
+  .view { display: flex; min-height: calc(100vh - 72px); }
+  .side { width: 270px; flex: none; border-right: 1px solid var(--line); padding: 20px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .center { flex: 1; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .insp { width: 380px; flex: none; border-left: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
+  label.l { font-size: 13px; color: var(--dim); }
+  select.in, input.in { height: 46px; border-radius: 10px; border: 1px solid var(--line2); background: var(--card2); font-size: 15px; padding: 0 12px; }
+  .list-item { height: 48px; padding: 0 10px 0 12px; border-radius: 10px; display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid transparent; background: transparent; width: 100%; }
+  .list-item:hover { background: var(--card); }
+  .list-item.active { background: var(--hover); border: 2px solid var(--ok); }
+  .list-item .n { font-size: 13px; color: var(--dim2); width: 18px; }
+  .list-item .t { font-size: 15px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list-item .sw { width: 34px; height: 14px; border-radius: 4px; flex: none; }
+  .mv { display: flex; flex-direction: column; gap: 1px; }
+  .mv button { padding: 0 6px; height: 16px; font-size: 9px; border-radius: 4px; border: 1px solid var(--line2); background: var(--card2); }
+  .dashed { height: 46px; border-radius: 10px; border: 1px dashed #3a414d; background: transparent; color: var(--dim); font-size: 15px; }
+  /* plan sali */
+  .plan { position: relative; flex: 1; min-height: 440px; border-radius: 18px; background: #12151a; border: 1px solid var(--line); overflow: hidden; user-select: none; touch-action: none; }
+  .plan .lbl { position: absolute; font-size: 12px; letter-spacing: .08em; color: #6f7682; }
+  .fxt { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px; border-radius: 12px; border: 2px solid transparent; background: #171a20; cursor: pointer; }
+  .fxt.sel { border-color: var(--ok); background: #142019; }
+  .fxt .segs { display: grid; grid-template-columns: repeat(4, 13px); gap: 2px; }
+  .fxt .segs span { height: 18px; border-radius: 3px; }
+  .fxt .one { width: 46px; height: 46px; border-radius: 8px; }
+  .fxt .round { width: 50px; height: 50px; border-radius: 50%; border: 2px solid var(--line2); }
+  .fxt .nm { font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .fxt.drag { cursor: grab; }
+  /* inspektor */
+  .insp h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--dim); }
+  .swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; border: 1px solid #2a2f38; background: var(--card); }
+  .swatch.sel { border: 2px solid var(--ok); background: #142019; }
+  .swatch i { width: 100%; height: 36px; border-radius: 8px; display: block; }
+  .swatch span { font-size: 11px; color: #c9ced6; }
+  .range { width: 100%; accent-color: #2f6df6; height: 30px; }
+  .seg3 { display: flex; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+  .seg3 button { flex: 1; padding: 10px 8px; border: none; background: none; color: var(--dim); font-size: 14px; }
+  .seg3 button.sel { background: var(--hover); color: var(--text); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .grid2 .btn { height: 48px; font-size: 14px; }
+  .ctrl { display: grid; grid-template-columns: 100px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; }
+  .segpick { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+  .segpick button { height: 30px; border-radius: 5px; border: 2px solid transparent; }
+  .segpick button.sel { border-color: #fff; }
   /* tabele */
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
-  th { color:var(--dim); font-weight:500; font-size:13px; }
-  td input[type=text] { width:100%; }
-  td input[type=number] { width:80px; }
-  .err { color:#ff9b94; font-size:13px; }
-  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#2a2e36; border:1px solid var(--line); padding:10px 18px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
-  #toast.show { opacity:1; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; font-size: 13px; }
+  td input[type=text], td select { width: 100%; height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); padding: 0 10px; }
+  td input[type=number] { width: 90px; height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); padding: 0 10px; }
+  .small { height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); font-size: 13px; }
+  .small.danger { color: var(--red-text); }
+  .err { color: #ff9b94; font-size: 13px; }
+  .hint { color: var(--dim); font-size: 13px; }
+  .scene-list { display: flex; flex-direction: column; gap: 6px; }
+  .scene-item { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); cursor: pointer; }
+  .scene-item.active { border-color: var(--ok); }
+  .card { padding: 16px; }
+  /* kalendarz */
+  .cal { display: grid; grid-template-columns: 54px repeat(7, minmax(0, 1fr)); gap: 8px; }
+  .cal .day { text-align: center; font-size: 14px; font-weight: 600; padding: 6px 0; border-radius: 8px; color: var(--dim); }
+  .cal .day.today { color: #0f1115; background: var(--ok); }
+  .calcol { position: relative; height: 600px; border-radius: 10px; background: #171a20; cursor: copy; }
+  .calcol .hl { position: absolute; left: 0; right: 0; border-top: 1px solid #22262e; }
+  .blk { position: absolute; left: 4px; right: 4px; padding: 6px 8px; border-radius: 9px; display: flex; flex-direction: column; gap: 2px; color: #fff; font-size: 12px; cursor: pointer; overflow: hidden; }
+  .blk b { font-size: 13px; }
+  .blk.other { opacity: .35; cursor: default; }
+  .blk.sel { outline: 2px solid #fff; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button.primary:not(.btn) { height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2f8f3e; color: #fff; font-weight: 600; }
+  button.danger:not(.btn):not(.small) { height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--red-text); }
+  #typeEditor input[type=text] { height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); padding: 0 10px; }
+  #login { max-width: 380px; margin: 90px auto; display: grid; gap: 12px; padding: 24px; }
+  #login input { width: 100%; }
+  @media (max-width: 1100px) { .view { flex-wrap: wrap; } .side { width: 100%; border-right: none; } .insp { width: 100%; border-left: none; } }
 </style>
 </head>
 <body>
 
 <div id="login" class="card hidden">
-  <h2 style="margin:0 0 4px">💡 Światła kościół</h2>
-  <div class="hint">Zaloguj się, żeby edytować lampy i sceny.</div>
-  <input type="email" id="email" placeholder="E-mail">
-  <input type="password" id="password" placeholder="Hasło">
-  <button class="primary" id="loginBtn">Zaloguj</button>
+  <h2 style="margin:0">💡 Światła — panel edycji</h2>
+  <div class="hint">Zaloguj się, żeby edytować lampy, sceny i wydarzenia.</div>
+  <input class="in" type="email" id="email" placeholder="E-mail">
+  <input class="in" type="password" id="password" placeholder="Hasło">
+  <button class="btn primary" id="loginBtn">Zaloguj</button>
   <div class="err" id="loginErr"></div>
 </div>
 
 <div id="app" class="hidden">
   <header>
-    <h1>💡 Światła kościół <span class="dim">— panel · wersja <span id="ver"></span></span></h1>
-    <span id="pubStatus" class="pill">…</span>
-    <button class="primary" id="publishBtn">⬆ Opublikuj</button>
-    <span class="dim" id="who"></span>
+    <span class="logo">Światła</span>
+    <nav>
+      <button data-tab="scenes" class="active">Sceny</button>
+      <button data-tab="events">Wydarzenia</button>
+      <button data-tab="fixtures">Lampy</button>
+      <button data-tab="types">Typy lamp</button>
+    </nav>
+    <span id="pubStatus"></span>
+    <button class="btn primary" id="publishBtn" style="height:48px">⬆ Opublikuj</button>
+    <span class="who" id="who"></span>
     <button class="small" id="logoutBtn">Wyloguj</button>
   </header>
-  <nav>
-    <button data-tab="scenes" class="active">🎬 Sceny</button>
-    <button data-tab="events">📅 Wydarzenia</button>
-    <button data-tab="fixtures">💡 Lampy</button>
-    <button data-tab="types">🧩 Typy lamp</button>
-  </nav>
 
-  <main>
-    <!-- SCENY -->
-    <section id="tab-scenes">
-      <div class="scenes-layout">
-        <div>
-          <label class="hint" style="display:block;margin-bottom:6px">Pokaż sceny dla:</label>
-          <select id="sceneFilter" style="width:100%;margin-bottom:10px"></select>
-          <div class="scene-list" id="sceneList"></div>
-          <button style="margin-top:10px;width:100%" id="newScene">＋ Nowa scena</button>
-          <div class="hint" style="margin-top:8px">Kolejność (▲▼) = numery przycisków. Sceny „wspólne” są dostępne w każdym wydarzeniu, po scenach wydarzenia.</div>
-        </div>
-        <div id="sceneEditor" class="card">
-          <div class="hint">Wybierz scenę z listy albo dodaj nową.</div>
-        </div>
-      </div>
-    </section>
+  <!-- SCENY -->
+  <section id="tab-scenes" class="view">
+    <aside class="side">
+      <label class="l" for="sceneFilter">Wydarzenie</label>
+      <select class="in" id="sceneFilter"></select>
+      <div id="sceneList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
+      <button class="dashed" id="newScene">+ Nowa scena</button>
+      <p class="hint" style="margin:auto 0 0;line-height:1.5">Strzałki ▲▼ zmieniają numer sceny na Stream Decku. Sceny „wspólne” są dostępne w każdym wydarzeniu.</p>
+    </aside>
+    <div class="center" id="sceneCenter"><div class="hint">Wybierz scenę z listy albo dodaj nową.</div></div>
+    <aside class="insp" id="insp"></aside>
+  </section>
 
-    <!-- WYDARZENIA -->
-    <section id="tab-events" class="hidden">
-      <div class="scenes-layout">
-        <div>
-          <div class="scene-list" id="eventList"></div>
-          <button style="margin-top:10px;width:100%" id="newEvent">＋ Nowe wydarzenie</button>
-        </div>
-        <div id="eventEditor" class="card"><div class="hint">Wybierz wydarzenie z listy.</div></div>
-      </div>
-    </section>
+  <!-- WYDARZENIA -->
+  <section id="tab-events" class="view hidden">
+    <aside class="side">
+      <div id="eventList" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button class="dashed" id="newEvent">+ Nowe wydarzenie</button>
+      <p class="hint" style="margin:auto 0 0;line-height:1.5">Wydarzenie to zestaw scen. W godzinach z planu tygodnia program w kościele sam je włącza.</p>
+    </aside>
+    <div class="center" id="eventEditor"></div>
+  </section>
 
-    <!-- LAMPY -->
-    <section id="tab-fixtures" class="hidden">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px">
-          <h3 style="margin:0">Lampy w kościele</h3>
-          <button id="addFixture">＋ Dodaj lampę</button>
-        </div>
-        <div class="hint" style="margin-bottom:10px">Adres musi się zgadzać z adresem ustawionym na lampie. Lampy z tym samym adresem robią to samo.</div>
-        <table>
-          <thead><tr><th>Nazwa</th><th>Typ</th><th>Adres</th><th>Kanały</th><th>Grupa</th><th></th></tr></thead>
-          <tbody id="fixtureRows"></tbody>
-        </table>
-        <div class="err" id="fixtureErr" style="margin-top:8px"></div>
+  <!-- LAMPY -->
+  <section id="tab-fixtures" class="view hidden">
+    <div class="center">
+      <div class="row" style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Lampy w kościele</h2>
+        <button class="btn" id="addFixture">+ Dodaj lampę</button>
       </div>
-    </section>
+      <div class="hint">Adres musi się zgadzać z adresem ustawionym na lampie. Lampy z tym samym adresem świecą tak samo.</div>
+      <table><thead><tr><th>Nazwa</th><th>Typ</th><th>Adres</th><th>Kanały</th><th>Grupa</th><th></th></tr></thead><tbody id="fixtureRows"></tbody></table>
+      <div class="err" id="fixtureErr"></div>
+      <h2 style="margin:12px 0 0">Plan sali</h2>
+      <div class="hint">Przeciągnij lampy tak, jak wiszą w kościele. Ten plan widać w edytorze scen.</div>
+      <div class="plan" id="layoutPlan" style="min-height:420px"></div>
+    </div>
+  </section>
 
-    <!-- TYPY -->
-    <section id="tab-types" class="hidden">
-      <div class="scenes-layout">
-        <div>
-          <div class="scene-list" id="typeList"></div>
-          <button style="margin-top:10px;width:100%" id="newType">＋ Nowy typ lampy</button>
-        </div>
-        <div id="typeEditor" class="card"><div class="hint">Wybierz typ z listy.</div></div>
-      </div>
-    </section>
-  </main>
+  <!-- TYPY -->
+  <section id="tab-types" class="view hidden">
+    <aside class="side">
+      <div class="scene-list" id="typeList"></div>
+      <button class="dashed" id="newType">+ Nowy typ lampy</button>
+    </aside>
+    <div class="center"><div id="typeEditor" class="card"><div class="hint">Wybierz typ z listy.</div></div></div>
+  </section>
 </div>
 
 <div id="toast"></div>
-
 <script src="config.js"></script>
 <script src="render.js"></script>
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.8.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -165,12 +179,21 @@ const KINDS = [
   ['amber','Bursztyn'],['uv','UV'],['strobe','Strobo'],['pan','Pan (obrót)'],['tilt','Tilt (pochylenie)'],['other','Inny']
 ];
 const KIND_NAME = Object.fromEntries(KINDS);
+const PALETTE = [
+  ['Ciepła biel', '#ffd9a0'], ['Zimna biel', '#e6f0ff'], ['Bursztyn', '#ff9a1f'], ['Czerwony', '#ff1a1a'],
+  ['Różowy', '#ff3d9a'], ['Fiolet', '#8a2be2'], ['Niebieski', '#1f5bff'], ['Turkus', '#00d1c1'],
+  ['Zielony', '#22e05a'], ['Żółty', '#ffd400']
+];
+const TEMPO = [['wolno', 8], ['średnio', 4], ['szybko', 1.5]];
+const STRENGTH = [['subtelnie', 30], ['średnio', 60], ['mocno', 100]];
 
-const S = { events: [], eventFilter: '', eventId: null, types: [], fixtures: [], scenes: [], lastPub: null, sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false };
+const S = { events: [], eventFilter: '', eventId: null, types: [], fixtures: [], scenes: [], lastPub: null,
+  sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false, sel: new Set(), segSel: null,
+  local: false, live: false, blockSel: null };
 
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-function hex(r,g,b) { return '#' + [r,g,b].map(v => Math.round(v).toString(16).padStart(2,'0')).join(''); }
+function hex(r,g,b) { return '#' + [r,g,b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2,'0')).join(''); }
 function fromHex(h) { return [1,3,5].map(i => parseInt(h.slice(i,i+2),16)); }
 function rgbCss(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
 function typeById(id) { return S.types.find(t => t.id === id) || { name:'?', channels:[] }; }
@@ -181,7 +204,6 @@ async function q(promise, what) {
 }
 
 // ---------- logowanie ----------
-$('ver').textContent = APP_VERSION;
 $('loginBtn').onclick = async () => {
   $('loginErr').textContent = '';
   const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
@@ -190,10 +212,11 @@ $('loginBtn').onclick = async () => {
 };
 $('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
 $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
-
 (async () => {
   const { data } = await sb.auth.getSession();
   if (data.session) start(); else $('login').classList.remove('hidden');
+  // czy panel jest otwarty na komputerze w kościele (wtedy można podglądać na żywo)
+  try { const r = await fetch('/api/status', { signal: AbortSignal.timeout(1500) }); S.local = r.ok; } catch { S.local = false; }
 })();
 
 async function start() {
@@ -211,23 +234,26 @@ async function loadAll() {
   S.events = await q(sb.from('events').select('*').order('sort').order('created_at'), 'wydarzenia');
   const pubs = await q(sb.from('publications').select('id,created_at').order('id', { ascending:false }).limit(1), 'publikacje');
   S.lastPub = pubs[0] || null;
-  renderPubStatus(); renderSceneFilter(); renderSceneList(); renderSceneEditor(); renderEventList(); renderEventEditor(); renderFixtures(); renderTypeList(); renderTypeEditor();
+  renderPubStatus(); renderSceneFilter(); renderSceneList(); renderSceneEditor();
+  renderEventList(); renderEventEditor(); renderFixtures(); renderTypeList(); renderTypeEditor();
 }
 
 function markChanged() { S.changedSincePub = true; renderPubStatus(); }
 function renderPubStatus() {
   const el = $('pubStatus');
-  if (S.changedSincePub) { el.className = 'pill warn'; el.textContent = '● Są nieopublikowane zmiany'; return; }
-  if (!S.lastPub) { el.className = 'pill warn'; el.textContent = 'Jeszcze nic nie opublikowano'; return; }
-  el.className = 'pill ok';
-  el.textContent = 'Opublikowano ' + new Date(S.lastPub.created_at).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' });
+  if (S.changedSincePub) { el.innerHTML = '<span class="dot warn"></span><span style="color:var(--warn)">Są zmiany do opublikowania</span>'; return; }
+  if (!S.lastPub) { el.innerHTML = '<span class="dot warn"></span><span style="color:var(--warn)">Jeszcze nic nie opublikowano</span>'; return; }
+  el.innerHTML = '<span class="dot ok"></span><span class="muted">Opublikowano ' + new Date(S.lastPub.created_at).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' }) + '</span>';
 }
 
 // ---------- zakładki ----------
+const TABS = ['scenes','events','fixtures','types'];
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
+  if (S.live) setLive(false);
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
-  ['scenes','events','fixtures','types'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  if (b.dataset.tab === 'fixtures') renderLayout();
 });
 
 // ---------- publikacja ----------
@@ -242,10 +268,24 @@ $('publishBtn').onclick = async () => {
   };
   const rows = await q(sb.from('publications').insert({ snapshot }).select('id,created_at'), 'publikacja');
   S.lastPub = rows[0]; S.changedSincePub = false; renderPubStatus();
-  // sprzątanie: zostawiamy 30 ostatnich publikacji
   await sb.from('publications').delete().lt('id', S.lastPub.id - 30);
-  toast('Opublikowano ✓ — komputer w kościele pobierze to w ciągu kilkunastu sekund');
+  toast('Opublikowano ✓ — komputer w kościele pobierze to w kilkanaście sekund');
 };
+
+// =====================================================================
+//  ANALIZA LAMP
+// =====================================================================
+function analyze(type) {
+  const segs = {}; let dimmer = -1; const others = [];
+  type.channels.forEach((c, i) => {
+    if (['red','green','blue'].includes(c.kind)) { const s = c.segment || 1; segs[s] = segs[s] || {}; segs[s][c.kind] = i; }
+    else if (c.kind === 'dimmer' && dimmer < 0) dimmer = i;
+    else others.push(i);
+  });
+  const segList = Object.keys(segs).sort((a,b) => a-b).map(k => segs[k]);
+  return { segs: segList, dimmer, others, hasColor: segList.length > 0 };
+}
+function fixtureShape(f) { const a = analyze(typeById(f.type_id)); return a.segs.length > 1 ? 'segs' : a.hasColor ? 'one' : 'round'; }
 
 // =====================================================================
 //  SCENY
@@ -263,33 +303,40 @@ function renderSceneFilter() {
   };
 }
 
+function sceneColor(sc) {
+  const snap = { types: S.types, fixtures: S.fixtures };
+  const out = Render.sceneToChannels(snap, sc);
+  let best = [32, 36, 44], bestSum = 0;
+  S.fixtures.forEach(f => {
+    const t = typeById(f.type_id); const c = Render.previewColor(t, out.slice(f.address - 1, f.address - 1 + t.channels.length));
+    const sum = c[0] + c[1] + c[2] + (analyze(t).hasColor ? 200 : 0) * (c[0] + c[1] + c[2] > 30 ? 1 : 0);
+    if (sum > bestSum) { bestSum = sum; best = c; }
+  });
+  return rgbCss(best);
+}
+
 function renderSceneList() {
-  $('sceneList').innerHTML = '';
+  const box = $('sceneList'); box.innerHTML = '';
   const list = visibleScenes();
-  list.forEach(sc => {
+  list.forEach((sc, i) => {
     const el = document.createElement('div');
-    el.className = 'scene-item' + (sc.id === S.sceneId ? ' active' : '');
-    const dots = S.fixtures.slice(0, 6).map(f => {
-      const c = Render.previewColor(typeById(f.type_id), sc.data?.[f.id]?.ch);
-      return `<span style="background:${rgbCss(c)}"></span>`;
-    }).join('');
-    const i = list.indexOf(sc);
-    el.innerHTML = `<span class="hint">${i + 1}.</span><span>${esc(sc.name)}</span><div class="dots">${dots}</div>
-      <span style="display:flex;flex-direction:column;gap:1px"><button class="small" data-mv="-1" style="padding:0 5px;font-size:10px" title="W górę">▲</button><button class="small" data-mv="1" style="padding:0 5px;font-size:10px" title="W dół">▼</button></span>`;
+    el.className = 'list-item' + (sc.id === S.sceneId ? ' active' : '');
+    el.style.cursor = 'pointer';
+    el.innerHTML = `<span class="n">${i + 1}</span><span class="t">${esc(sc.name)}</span><span class="sw" style="background:${sceneColor(sc)}"></span>
+      <span class="mv"><button data-mv="-1" aria-label="W górę">▲</button><button data-mv="1" aria-label="W dół">▼</button></span>`;
     el.querySelectorAll('[data-mv]').forEach(btn => btn.onclick = (e) => { e.stopPropagation(); moveScene(i, Number(btn.dataset.mv)); });
     el.onclick = () => {
+      if (sc.id === S.sceneId) return;
       if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
       S.sceneId = sc.id; S.dirtyScene = false; renderSceneList(); renderSceneEditor();
     };
-    $('sceneList').appendChild(el);
+    box.appendChild(el);
   });
-  if (!list.length) $('sceneList').innerHTML = '<div class="hint">Brak scen.</div>';
+  if (!list.length) box.innerHTML = '<div class="hint">Brak scen.</div>';
 }
 
-// Kolejność scen = numery przycisków na Stream Decku
 async function moveScene(i, dir) {
-  const list = visibleScenes();
-  const j = i + dir;
+  const list = visibleScenes(); const j = i + dir;
   if (j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j], list[i]];
   const changed = [];
@@ -301,54 +348,90 @@ async function moveScene(i, dir) {
 }
 
 $('newScene').onclick = async () => {
-  const name = prompt('Nazwa nowej sceny:', 'Nowa scena');
-  if (!name) return;
-  const rows = await q(sb.from('scenes').insert({ name, fade_ms: 1000, data: {}, sort: visibleScenes().length, event_id: sceneFilterId() }).select(), 'nowa scena');
+  const name = prompt('Nazwa nowej sceny:', 'Nowa scena'); if (!name) return;
+  const rows = await q(sb.from('scenes').insert({ name, fade_ms: 2000, data: {}, sort: visibleScenes().length, event_id: sceneFilterId() }).select(), 'nowa scena');
   S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged();
   renderSceneList(); renderSceneEditor();
 };
 
-// Analiza typu lampy: które kanały to kolory w segmentach, dimmer, reszta
-function analyze(type) {
-  const segs = {}; let dimmer = -1; const others = [];
-  type.channels.forEach((c, i) => {
-    if (['red','green','blue'].includes(c.kind)) {
-      const s = c.segment || 1; segs[s] = segs[s] || {}; segs[s][c.kind] = i;
-    } else if (c.kind === 'dimmer' && dimmer < 0) dimmer = i;
-    else others.push(i);
+let draft = null;
+
+function entryOf(f) {
+  const type = typeById(f.type_id); const a = analyze(type); const n = type.channels.length;
+  const e = draft.data[f.id] = draft.data[f.id] || {};
+  e.ch = (e.ch || []).slice(0, n); while (e.ch.length < n) e.ch.push(0);
+  e.ui = e.ui || {};
+  if (e.ui.bright === undefined) e.ui.bright = guessBright(a, e.ch);
+  if (!e.ui.color) e.ui.color = guessColor(a, e.ch);
+  if (!e.ui.segColors || e.ui.segColors.length !== a.segs.length) e.ui.segColors = a.segs.map(() => e.ui.color);
+  return e;
+}
+function guessBright(a, ch) {
+  if (a.dimmer >= 0) return Math.round((ch[a.dimmer] || 0) / 2.55);
+  if (!a.hasColor) return 0;
+  return Math.round(Math.max(0, ...a.segs.flatMap(s => [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0])) / 2.55);
+}
+function guessColor(a, ch) {
+  if (!a.hasColor) return '#ffffff';
+  const s = a.segs[0]; const rgb = [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0];
+  const m = Math.max(...rgb); if (!m) return '#ffffff';
+  return hex(...rgb.map(v => v * 255 / m));
+}
+// przelicz kanały lampy z ustawień (kolor, jasność, segmenty)
+function applyEntry(f) {
+  const a = analyze(typeById(f.type_id)); const e = entryOf(f); const ui = e.ui; const k = ui.bright / 100;
+  if (a.hasColor) a.segs.forEach((s, idx) => {
+    const base = fromHex(ui.perSeg ? ui.segColors[idx] : ui.color);
+    const kk = a.dimmer >= 0 ? 1 : k;
+    if (s.red !== undefined) e.ch[s.red] = Math.round(base[0] * kk);
+    if (s.green !== undefined) e.ch[s.green] = Math.round(base[1] * kk);
+    if (s.blue !== undefined) e.ch[s.blue] = Math.round(base[2] * kk);
   });
-  const segList = Object.keys(segs).sort((a,b) => a-b).map(k => segs[k]);
-  return { segs: segList, dimmer, others, hasColor: segList.length > 0 };
+  if (a.dimmer >= 0) e.ch[a.dimmer] = Math.round(255 * k);
+  if (e.fx) e.fx.c2 = fromHex(e.fx.c2hex || '#8a2be2').map(v => Math.round(v * (a.dimmer >= 0 ? 1 : k)));
 }
 
-let draft = null; // edytowana kopia sceny
-
 function renderSceneEditor() {
-  const box = $('sceneEditor');
+  const box = $('sceneCenter');
   const sc = S.scenes.find(s => s.id === S.sceneId);
-  if (!sc) { box.innerHTML = '<div class="hint">Wybierz scenę z listy albo dodaj nową.</div>'; return; }
-  draft = JSON.parse(JSON.stringify(sc));
-  draft.data = draft.data || {};
-
+  if (!sc) { box.innerHTML = '<div class="hint">Wybierz scenę z listy albo dodaj nową.</div>'; $('insp').innerHTML = ''; return; }
+  draft = JSON.parse(JSON.stringify(sc)); draft.data = draft.data || {};
+  S.fixtures.forEach(entryOf);
+  if (!S.sel.size || [...S.sel].some(id => !S.fixtures.find(f => f.id === id))) S.sel = new Set(S.fixtures.length ? [S.fixtures[0].id] : []);
+  const groups = [...new Set(S.fixtures.map(f => f.grp).filter(Boolean))];
+  const fades = [[0, 'od razu'], [500, '0,5 s'], [1000, '1 s'], [2000, '2 s'], [3000, '3 s'], [5000, '5 s'], [10000, '10 s']];
   box.innerHTML = `
-    <div class="row">
-      <input type="text" id="scName" value="${esc(draft.name)}" style="flex:1;min-width:180px;font-weight:600">
-      <label class="hint">Przejście <input type="number" id="scFade" min="0" max="60" step="0.5" value="${(draft.fade_ms/1000)}" style="width:70px"> s</label>
-      <button class="primary" id="scSave">💾 Zapisz</button>
-      <button id="scDup">⧉ Duplikuj</button>
-      <button class="danger" id="scDel">🗑</button>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <input class="in" id="scName" aria-label="Nazwa sceny" value="${esc(draft.name)}" style="flex:1;min-width:200px;height:48px;font-size:20px;font-weight:700">
+      <label class="l" style="display:flex;align-items:center;gap:8px">Przejście
+        <select class="in" id="scFade">${fades.map(([v, n]) => `<option value="${v}" ${v === draft.fade_ms ? 'selected' : ''}>${n}</option>`).join('')}${fades.some(x => x[0] === draft.fade_ms) ? '' : `<option value="${draft.fade_ms}" selected>${draft.fade_ms / 1000} s</option>`}</select></label>
+      <label class="l" style="display:flex;align-items:center;gap:8px">Wydarzenie
+        <select class="in" id="scEvent"><option value="">Wspólna</option>${S.events.map(e => `<option value="${e.id}" ${e.id === draft.event_id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
     </div>
-    <div class="row" style="margin-top:10px">
-      <label class="hint">Wydarzenie <select id="scEvent"><option value="">Wspólna</option>${S.events.map(e => `<option value="${e.id}" ${e.id === draft.event_id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
-      <button class="small" id="allOff">Wszystko na 0</button>
-      <span class="hint">Ustaw lampy poniżej. Zmiany zapisz przyciskiem „Zapisz”, a potem „Opublikuj”.</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap" id="selChips">
+      <span class="l" style="margin-right:4px">Zaznacz:</span>
+      <button class="chip" data-g="*">Wszystkie</button>
+      ${groups.map(g => `<button class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}
+      <span class="hint" style="margin-left:auto">Dotknij lampę, żeby ją wybrać · kilka naraz: przyciski grup albo Ctrl+klik</span>
     </div>
-    <div class="fixtures-grid" id="fxGrid"></div>`;
-
+    <div class="plan" id="plan"></div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      ${S.local ? `<button class="toggle ${S.live ? 'on' : ''}" id="liveT" aria-label="Pokazuj na żywo"></button><span class="muted" style="font-size:14px">Pokazuj na żywo w kościele, gdy edytuję <span class="muted2">(nie działa w trakcie nabożeństwa)</span></span>`
+        : `<span class="hint">Podgląd na żywo na lampach działa, gdy otworzysz panel na komputerze w kościele.</span>`}
+      <span style="margin-left:auto;display:flex;gap:8px">
+        <button class="small" id="scDup">Duplikuj</button>
+        <button class="small danger" id="scDel">Usuń scenę</button>
+      </span>
+    </div>`;
   $('scName').oninput = () => { draft.name = $('scName').value; setDirty(); };
-  $('scFade').oninput = () => { draft.fade_ms = Math.round(Number($('scFade').value || 0) * 1000); setDirty(); };
+  $('scFade').onchange = () => { draft.fade_ms = Number($('scFade').value); setDirty(); };
   $('scEvent').onchange = () => { draft.event_id = $('scEvent').value || null; setDirty(); };
-  $('scSave').onclick = saveScene;
+  box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+    const g = b.dataset.g;
+    S.sel = new Set(S.fixtures.filter(f => g === '*' || f.grp === g).map(f => f.id)); S.segSel = null;
+    drawSelection(); renderInspector();
+  });
+  if ($('liveT')) $('liveT').onclick = () => setLive(!S.live);
   $('scDup').onclick = async () => {
     const rows = await q(sb.from('scenes').insert({ name: draft.name + ' (kopia)', fade_ms: draft.fade_ms, data: draft.data, sort: visibleScenes().length, event_id: draft.event_id || null }).select(), 'duplikat');
     S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged(); renderSceneList(); renderSceneEditor();
@@ -359,265 +442,278 @@ function renderSceneEditor() {
     S.scenes = S.scenes.filter(s => s.id !== sc.id); S.sceneId = null; S.dirtyScene = false; markChanged();
     renderSceneList(); renderSceneEditor();
   };
-  $('allOff').onclick = () => { draft.data = {}; setDirty(); renderFixtureCards(); };
-  renderFixtureCards();
+  buildPlan($('plan'), false);
+  drawSelection(); drawColors(); renderInspector(); startAnim();
 }
 
-function setDirty() { S.dirtyScene = true; $('scSave').textContent = '💾 Zapisz *'; }
+function setDirty() {
+  S.dirtyScene = true;
+  const b = $('scSave'); if (b) b.textContent = 'Zapisz scenę *';
+  pushLive();
+}
 
 async function saveScene() {
-  const moved = (S.scenes.find(s => s.id === draft.id).event_id || null) !== (draft.event_id || null);
+  const prev = S.scenes.find(s => s.id === draft.id);
+  const moved = (prev.event_id || null) !== (draft.event_id || null);
   const upd = { name: draft.name, fade_ms: draft.fade_ms, data: draft.data, event_id: draft.event_id || null, updated_at: new Date().toISOString() };
   if (moved) upd.sort = S.scenes.filter(s => (s.event_id || null) === (draft.event_id || null)).length;
   const rows = await q(sb.from('scenes').update(upd).eq('id', draft.id).select(), 'zapis sceny');
   const i = S.scenes.findIndex(s => s.id === draft.id); S.scenes[i] = rows[0];
-  S.dirtyScene = false; $('scSave').textContent = '💾 Zapisz'; markChanged();
+  S.dirtyScene = false; markChanged();
+  const b = $('scSave'); if (b) b.textContent = 'Zapisz scenę';
   if (moved) { S.eventFilter = draft.event_id || ''; renderSceneFilter(); }
   renderSceneList();
-  toast('Zapisano scenę');
+  toast('Zapisano scenę — pamiętaj o „Opublikuj”');
 }
 
+// ---------- plan sali ----------
+function buildPlan(el, editable) {
+  el.innerHTML = '<span class="lbl" style="top:14px;left:18px">TYŁ / SCENA</span><span class="lbl" style="bottom:14px;left:18px">SALA</span>';
+  S.fixtures.forEach((f, idx) => {
+    const t = typeById(f.type_id); const a = analyze(t); const shape = fixtureShape(f);
+    const d = document.createElement('div');
+    d.className = 'fxt' + (editable ? ' drag' : ''); d.dataset.id = f.id;
+    const px = f.pos_x || (0.1 + (idx % 8) * 0.11), py = f.pos_y || (0.25 + Math.floor(idx / 8) * 0.3);
+    d.style.left = (px * 100) + '%'; d.style.top = (py * 100) + '%';
+    d.innerHTML = (shape === 'segs' ? `<div class="segs">${a.segs.map(() => '<span></span>').join('')}</div>` : shape === 'one' ? '<div class="one"></div>' : '<div class="round"></div>')
+      + `<span class="nm">${esc(f.name)}</span>`;
+    if (!editable) d.onclick = (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) { if (S.sel.has(f.id) && S.sel.size > 1) S.sel.delete(f.id); else S.sel.add(f.id); }
+      else S.sel = new Set([f.id]);
+      S.segSel = null; drawSelection(); renderInspector();
+    };
+    else enableDrag(d, el, f);
+    el.appendChild(d);
+  });
+}
+function drawSelection() {
+  document.querySelectorAll('#plan .fxt').forEach(d => d.classList.toggle('sel', S.sel.has(d.dataset.id)));
+  document.querySelectorAll('#selChips [data-g]').forEach(b => {
+    const g = b.dataset.g; const ids = S.fixtures.filter(f => g === '*' || f.grp === g).map(f => f.id);
+    b.classList.toggle('sel', ids.length === S.sel.size && ids.every(id => S.sel.has(id)));
+  });
+}
+function drawColors(out) {
+  const snap = { types: S.types, fixtures: S.fixtures };
+  out = out || Render.sceneToChannels(snap, draft);
+  document.querySelectorAll('#plan .fxt').forEach(d => {
+    const f = S.fixtures.find(x => x.id === d.dataset.id); if (!f) return;
+    const t = typeById(f.type_id); const a = analyze(t);
+    const ch = out.slice(f.address - 1, f.address - 1 + t.channels.length);
+    const dk = a.dimmer >= 0 ? (ch[a.dimmer] || 0) / 255 : 1;
+    const segEls = d.querySelectorAll('.segs span');
+    if (segEls.length) segEls.forEach((s, i) => { const sg = a.segs[i]; s.style.background = rgbCss([ch[sg.red]||0, ch[sg.green]||0, ch[sg.blue]||0].map(v => Math.max(Math.round(v * dk), 22))); });
+    const one = d.querySelector('.one, .round');
+    if (one) { const c = Render.previewColor(t, ch); one.style.background = rgbCss(c.map(v => Math.max(v, 22))); one.style.boxShadow = c[0] + c[1] + c[2] > 60 ? `0 0 18px ${rgbCss(c)}` : 'none'; }
+  });
+}
 let animOn = false;
 function startAnim() {
   if (animOn) return; animOn = true;
   const loop = (now) => {
-    const grid = $('fxGrid');
-    if (!draft || !grid || !Render.hasEffects(draft)) {
-      animOn = false;
-      if (grid) grid.querySelectorAll('.fx').forEach(c => { if (c._draw) c._draw((draft.data[c._fixture.id] || {}).ch || []); });
-      return;
-    }
+    if (!draft || !$('plan') || !Render.hasEffects(draft)) { animOn = false; if (draft && $('plan')) drawColors(); return; }
     const snap = { types: S.types, fixtures: S.fixtures };
-    const out = Render.applyEffects(snap, draft, Render.sceneToChannels(snap, draft), now);
-    grid.querySelectorAll('.fx').forEach(c => { if (c._draw) c._draw(out.slice(c._fixture.address - 1, c._fixture.address - 1 + c._n)); });
+    drawColors(Render.applyEffects(snap, draft, Render.sceneToChannels(snap, draft), now));
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
 }
 
-function renderFixtureCards() {
-  const grid = $('fxGrid'); grid.innerHTML = '';
-  S.fixtures.forEach(f => grid.appendChild(fixtureCard(f)));
-  startAnim();
-  if (!S.fixtures.length) grid.innerHTML = '<div class="hint">Najpierw dodaj lampy w zakładce „Lampy”.</div>';
-}
+// ---------- inspektor ----------
+function selFixtures() { return S.fixtures.filter(f => S.sel.has(f.id)); }
+function changeSel(fn) { selFixtures().forEach(f => { const e = entryOf(f); fn(e, f); applyEntry(f); }); drawColors(); startAnim(); setDirty(); renderInspector(); }
 
-function fixtureCard(f) {
-  const type = typeById(f.type_id);
-  const a = analyze(type);
-  const n = type.channels.length;
-  const entry = draft.data[f.id] = draft.data[f.id] || {};
-  entry.ch = (entry.ch || []).slice(0, n); while (entry.ch.length < n) entry.ch.push(0);
-  entry.ui = entry.ui || {};
-  const ui = entry.ui;
-  if (ui.bright === undefined) ui.bright = guessBright(a, entry.ch);
-  if (!ui.color) ui.color = guessColor(a, entry.ch);
-  if (!ui.segColors || ui.segColors.length !== a.segs.length) ui.segColors = a.segs.map(() => ui.color);
+function renderInspector() {
+  const box = $('insp'); const fs = selFixtures();
+  if (!draft || !fs.length) { box.innerHTML = '<div class="hint">Zaznacz lampę na planie.</div>'; return; }
+  const first = entryOf(fs[0]); const ui = first.ui; const fx = first.fx;
+  const anyColor = fs.some(f => analyze(typeById(f.type_id)).hasColor);
+  const single = fs.length === 1 ? fs[0] : null;
+  const sa = single ? analyze(typeById(single.type_id)) : null;
+  const grp = (() => { const g = fs[0].grp; return g && S.fixtures.filter(f => f.grp === g).length === fs.length && fs.every(f => f.grp === g) ? g : null; })();
+  const title = single ? single.name : grp ? grp : (fs.length === S.fixtures.length ? 'Wszystkie lampy' : 'Zaznaczone lampy');
+  const pal = PALETTE.map(([n, c]) => `<button class="swatch ${!ui.perSeg && ui.color.toLowerCase() === c ? 'sel' : ''}" data-c="${c}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('');
+  box.innerHTML = `
+    <div><div class="l">Zaznaczone</div><div style="font-size:20px;font-weight:700;margin-top:2px">${esc(title)} <span class="muted" style="font-size:15px;font-weight:500">· ${fs.length} ${fs.length === 1 ? 'lampa' : fs.length < 5 ? 'lampy' : 'lamp'}</span></div></div>
+    ${anyColor ? `<section><h2>Kolor</h2><div class="swatches">${pal}
+        <label class="swatch" style="cursor:pointer"><i style="background:conic-gradient(#ff1a1a,#ffd400,#22e05a,#00d1c1,#1f5bff,#8a2be2,#ff1a1a)"></i><span>Własny…</span><input type="color" id="customC" value="${ui.color}" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+      </div></section>` : ''}
+    ${single && sa.segs.length > 1 ? `<section><h2>Segmenty osobno</h2>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><button class="toggle ${ui.perSeg ? 'on' : ''}" id="perSeg" aria-label="Każdy segment osobno"></button><span class="muted" style="font-size:14px">każdy segment innym kolorem</span></div>
+      ${ui.perSeg ? `<div class="segpick">${sa.segs.map((_, i) => `<button data-s="${i}" class="${S.segSel === i ? 'sel' : ''}" style="background:${ui.segColors[i]}" aria-label="Segment ${i + 1}"></button>`).join('')}</div>
+        <div class="hint" style="margin-top:6px">${S.segSel === null ? 'Dotknij segment, potem wybierz kolor z palety.' : 'Segment ' + (S.segSel + 1) + ': wybierz kolor z palety.'}</div>` : ''}
+    </section>` : ''}
+    <section><div style="display:flex;justify-content:space-between;font-size:14px"><span class="muted" style="font-weight:600">Jasność</span><span style="font-weight:700" id="brV">${ui.bright}%</span></div>
+      <input type="range" class="range" id="bright" min="0" max="100" value="${ui.bright}" aria-label="Jasność"></section>
+    <section><h2>Efekt</h2>
+      <div class="grid2">${[['', 'Brak'], ['breathe', 'Oddychanie'], ['wave', 'Fala'], ['colorwave', 'Przejście kolorów']].map(([k, n]) => `<button class="btn ${(fx ? fx.type : '') === k ? 'sel' : ''}" data-fx="${k}">${n}</button>`).join('')}</div>
+      ${fx ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+        ${fx.type === 'colorwave' ? `<div style="display:flex;align-items:center;gap:10px;font-size:14px" class="muted">2. kolor <input type="color" id="c2" value="${fx.c2hex || '#8a2be2'}" style="width:64px;height:34px;border:1px solid var(--line2);border-radius:6px;background:none"></div>` : ''}
+        <div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">Tempo</span><div class="seg3" style="flex:1">${TEMPO.map(([n, v]) => `<button data-tempo="${v}" class="${Math.abs((fx.period || 4) - v) < 0.01 ? 'sel' : ''}">${n}</button>`).join('')}</div></div>
+        <div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">Siła</span><div class="seg3" style="flex:1">${STRENGTH.map(([n, v]) => `<button data-str="${v}" class="${(fx.depth ?? 60) === v ? 'sel' : ''}">${n}</button>`).join('')}</div></div>
+        <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.across ? 'on' : ''}" id="across" aria-label="Fala przez wszystkie lampy"></button><span class="muted" style="font-size:14px">fala przez wszystkie zaznaczone lampy</span></div>
+        <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.reverse ? 'on' : ''}" id="reverse" aria-label="W drugą stronę"></button><span class="muted" style="font-size:14px">w drugą stronę</span></div>
+      </div>` : ''}
+    </section>
+    ${single && sa.others.length ? `<details><summary class="hint" style="cursor:pointer">Inne kanały (${sa.others.length})</summary><div id="others" style="display:grid;gap:8px;margin-top:8px"></div></details>` : ''}
+    <button class="btn light" id="scSave" style="margin-top:auto;height:56px;font-size:17px">${S.dirtyScene ? 'Zapisz scenę *' : 'Zapisz scenę'}</button>`;
 
-  const el = document.createElement('div'); el.className = 'fx';
-  el.innerHTML = `
-    <div class="fx-head"><div class="swatch"></div><div><b>${esc(f.name)}</b><div class="hint">${esc(type.name)} · adres ${f.address}</div></div></div>
-    ${a.segs.length > 1 ? '<div class="segs"></div>' : ''}
-    <div class="ctrl"><span>Jasność</span><input type="range" min="0" max="100" data-k="bright"><span class="v"></span></div>
-    ${a.hasColor ? `
-      <div class="row"><span style="font-size:13px;width:80px">Kolor</span><input type="color" data-k="color">
-        ${a.segs.length > 1 ? `<label class="hint"><input type="checkbox" data-k="perSeg"> każdy segment osobno</label>` : ''}
-      </div>
-      <div class="seg-pickers ${ui.perSeg ? '' : 'hidden'}"></div>` : ''}
-    <div class="row"><span style="font-size:13px;width:80px">Efekt</span>
-      <select data-k="fx"><option value="">— brak —</option>${Object.entries(Render.EFFECTS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
-    <div class="fxopts" style="display:grid;gap:6px">
-      <div class="ctrl"><span title="Czas jednego przebiegu efektu — mniej = szybciej">Cykl</span><input type="range" min="0.5" max="20" step="0.5" data-k="period"><span class="v"></span></div>
-      <div class="ctrl"><span>Siła</span><input type="range" min="10" max="100" step="5" data-k="depth"><span class="v"></span></div>
-      <div class="row fx-c2"><span style="font-size:13px;width:80px">2. kolor</span><input type="color" data-k="c2"></div>
-      <div class="row"><label class="hint"><input type="checkbox" data-k="across"> przez wszystkie lampy</label>
-        <label class="hint"><input type="checkbox" data-k="reverse"> w drugą stronę</label></div>
-    </div>
-    ${a.others.length ? `<details><summary>Inne kanały (${a.others.length})</summary><div class="others" style="display:grid;gap:6px;margin-top:8px"></div></details>` : ''}`;
-
-  const bright = el.querySelector('[data-k=bright]'), brightV = bright.nextElementSibling;
-  bright.value = ui.bright; brightV.textContent = ui.bright + '%';
-
-  const apply = () => {
-    const k = ui.bright / 100;
-    if (a.hasColor) {
-      a.segs.forEach((s, idx) => {
-        const base = fromHex(ui.perSeg ? ui.segColors[idx] : ui.color);
-        // jeśli lampa ma osobny kanał jasności: kolor pełny, jasność na dimmerze
-        const kk = a.dimmer >= 0 ? 1 : k;
-        if (s.red !== undefined) entry.ch[s.red] = Math.round(base[0] * kk);
-        if (s.green !== undefined) entry.ch[s.green] = Math.round(base[1] * kk);
-        if (s.blue !== undefined) entry.ch[s.blue] = Math.round(base[2] * kk);
-      });
-    }
-    if (a.dimmer >= 0) entry.ch[a.dimmer] = Math.round(255 * k);
-    updatePreview(); setDirty();
+  box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => pickColor(b.dataset.c));
+  if ($('customC')) { $('customC').oninput = (e) => pickColor(e.target.value, true); }
+  if ($('perSeg')) $('perSeg').onclick = () => changeSel(e => { e.ui.perSeg = !e.ui.perSeg; e.ui.segColors = e.ui.segColors.map(() => e.ui.color); S.segSel = e.ui.perSeg ? 0 : null; });
+  box.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.segSel = Number(b.dataset.s); renderInspector(); });
+  $('bright').oninput = (e) => {
+    const v = Number(e.target.value); $('brV').textContent = v + '%';
+    selFixtures().forEach(f => { entryOf(f).ui.bright = v; applyEntry(f); }); drawColors(); setDirty();
   };
-  const segBoxInit = el.querySelector('.segs');
-  if (segBoxInit) segBoxInit.innerHTML = a.segs.map(() => '<div></div>').join('');
-  const updatePreview = () => { if (el._draw) el._draw(entry.ch); };
-
-  bright.oninput = () => { ui.bright = Number(bright.value); brightV.textContent = ui.bright + '%'; apply(); };
-  if (a.hasColor) {
-    const color = el.querySelector('[data-k=color]');
-    color.value = ui.color;
-    color.oninput = () => { ui.color = color.value; if (ui.perSeg) { ui.segColors = ui.segColors.map(() => ui.color); drawSegPickers(); } apply(); };
-    const perSeg = el.querySelector('[data-k=perSeg]');
-    const pickBox = el.querySelector('.seg-pickers');
-    const drawSegPickers = () => {
-      pickBox.innerHTML = '';
-      a.segs.forEach((s, idx) => {
-        const l = document.createElement('label');
-        l.innerHTML = `<input type="color" value="${ui.segColors[idx] || ui.color}">Seg. ${idx + 1}`;
-        l.querySelector('input').oninput = (e) => { ui.segColors[idx] = e.target.value; apply(); };
-        pickBox.appendChild(l);
-      });
-    };
-    if (perSeg) {
-      perSeg.checked = !!ui.perSeg;
-      perSeg.onchange = () => {
-        ui.perSeg = perSeg.checked;
-        ui.segColors = a.segs.map(() => ui.color); // start: wszystkie segmenty w bieżącym kolorze
-        pickBox.classList.toggle('hidden', !ui.perSeg); drawSegPickers(); apply();
-      };
-    }
-    drawSegPickers();
-  }
-  // ---- efekt ----
-  const fxSel = el.querySelector('[data-k=fx]'), fxBox = el.querySelector('.fxopts');
-  const per = el.querySelector('[data-k=period]'), dep = el.querySelector('[data-k=depth]'), c2 = el.querySelector('[data-k=c2]');
-  const acr = el.querySelector('[data-k=across]'), rev = el.querySelector('[data-k=reverse]');
-  const syncFx = () => {
-    const fx = entry.fx;
-    fxSel.value = fx ? fx.type : '';
-    fxBox.style.display = fx ? 'grid' : 'none';
-    if (!fx) return;
-    per.value = fx.period; per.nextElementSibling.textContent = fx.period + ' s';
-    dep.value = fx.depth; dep.nextElementSibling.textContent = fx.depth + '%';
-    c2.value = fx.c2hex || '#0000ff';
-    el.querySelector('.fx-c2').style.display = fx.type === 'colorwave' ? 'flex' : 'none';
-    acr.checked = !!fx.across; rev.checked = !!fx.reverse;
-  };
-  const fxC2 = () => {
-    if (!entry.fx) return;
-    const k = a.dimmer >= 0 ? 1 : ui.bright / 100;
-    entry.fx.c2 = fromHex(entry.fx.c2hex || '#0000ff').map(v => Math.round(v * k));
-  };
-  fxSel.onchange = () => {
-    if (!fxSel.value) delete entry.fx;
-    else entry.fx = Object.assign({ period: 4, depth: 70, c2hex: '#8000ff', across: false, reverse: false }, entry.fx || {}, { type: fxSel.value });
-    fxC2(); syncFx(); setDirty(); startAnim();
-  };
-  per.oninput = () => { entry.fx.period = Number(per.value); syncFx(); setDirty(); };
-  dep.oninput = () => { entry.fx.depth = Number(dep.value); syncFx(); setDirty(); };
-  c2.oninput = () => { entry.fx.c2hex = c2.value; fxC2(); setDirty(); };
-  acr.onchange = () => { entry.fx.across = acr.checked; setDirty(); };
-  rev.onchange = () => { entry.fx.reverse = rev.checked; setDirty(); };
-  bright.addEventListener('input', fxC2);
-  syncFx();
-
-  // rysowanie podglądu z gotowych wartości kanałów (używane też przez animację)
-  el._draw = (ch) => {
-    el.querySelector('.swatch').style.background = rgbCss(Render.previewColor(type, ch));
-    const segBox = el.querySelector('.segs');
-    if (segBox) {
-      const dk = a.dimmer >= 0 ? (ch[a.dimmer] || 0) / 255 : 1;
-      [...segBox.children].forEach((d, i) => { const s = a.segs[i]; d.style.background = rgbCss([ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0].map(v => Math.round(v * dk))); });
-    }
-  };
-  el._fixture = f; el._n = n;
-
-  const othersBox = el.querySelector('.others');
-  if (othersBox) a.others.forEach(i => {
-    const c = type.channels[i];
+  $('bright').onchange = () => renderInspector();
+  box.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => changeSel(e => {
+    if (!b.dataset.fx) delete e.fx;
+    else e.fx = Object.assign({ period: 4, depth: 60, c2hex: '#8a2be2', across: fs.length > 1, reverse: false }, fx || {}, e.fx || {}, { type: b.dataset.fx });
+  }));
+  box.querySelectorAll('[data-tempo]').forEach(b => b.onclick = () => changeSel(e => { if (e.fx) e.fx.period = Number(b.dataset.tempo); }));
+  box.querySelectorAll('[data-str]').forEach(b => b.onclick = () => changeSel(e => { if (e.fx) e.fx.depth = Number(b.dataset.str); }));
+  if ($('c2')) $('c2').oninput = (ev) => { selFixtures().forEach(f => { const e = entryOf(f); if (e.fx) { e.fx.c2hex = ev.target.value; applyEntry(f); } }); setDirty(); };
+  if ($('across')) $('across').onclick = () => changeSel(e => { if (e.fx) e.fx.across = !fx.across; });
+  if ($('reverse')) $('reverse').onclick = () => changeSel(e => { if (e.fx) e.fx.reverse = !fx.reverse; });
+  if ($('others')) sa.others.forEach(i => {
+    const c = typeById(single.type_id).channels[i]; const e = entryOf(single);
     const row = document.createElement('div'); row.className = 'ctrl';
-    row.innerHTML = `<span title="${esc(c.label)}">${esc(c.label || KIND_NAME[c.kind])}</span><input type="range" min="0" max="255" value="${entry.ch[i]}"><span class="v">${entry.ch[i]}</span>`;
-    const r = row.querySelector('input'), v = row.querySelector('.v');
-    r.oninput = () => { entry.ch[i] = Number(r.value); v.textContent = r.value; updatePreview(); setDirty(); };
-    othersBox.appendChild(row);
+    row.innerHTML = `<span>${esc(c.label || KIND_NAME[c.kind])}</span><input type="range" min="0" max="255" value="${e.ch[i]}"><span class="muted">${e.ch[i]}</span>`;
+    const r = row.querySelector('input'), v = row.querySelector('.muted');
+    r.oninput = () => { e.ch[i] = Number(r.value); v.textContent = r.value; drawColors(); setDirty(); };
+    $('others').appendChild(row);
   });
-  updatePreview();
-  return el;
+  $('scSave').onclick = saveScene;
 }
 
-function segRgb(ch, s, brightPct) {
-  return [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0];
+function pickColor(c, fromCustom) {
+  const fs = selFixtures();
+  const single = fs.length === 1 ? fs[0] : null;
+  if (single && entryOf(single).ui.perSeg && S.segSel !== null) {
+    const e = entryOf(single); e.ui.segColors[S.segSel] = c;
+    const n = e.ui.segColors.length; if (S.segSel < n - 1 && !fromCustom) S.segSel++;
+    applyEntry(single); drawColors(); setDirty(); renderInspector(); return;
+  }
+  changeSel(e => { e.ui.color = c; e.ui.perSeg = false; if (e.ui.bright === 0) e.ui.bright = 100; });
+  if (c === '#000000') changeSel(e => { e.ui.bright = 0; });
 }
-function guessBright(a, ch) {
-  if (a.dimmer >= 0) return Math.round((ch[a.dimmer] || 0) / 2.55);
-  if (!a.hasColor) return 0;
-  const max = Math.max(0, ...a.segs.flatMap(s => [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0]));
-  return Math.round(max / 2.55);
+
+// ---------- podgląd na żywo (tylko na komputerze w kościele) ----------
+let liveTimer = null;
+function setLive(on) {
+  S.live = on;
+  const t = $('liveT'); if (t) t.classList.toggle('on', on);
+  if (on) pushLive(); else fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: null }) }).catch(() => {});
 }
-function guessColor(a, ch) {
-  if (!a.hasColor) return '#ffffff';
-  const s = a.segs[0]; const rgb = [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0];
-  const m = Math.max(...rgb); if (!m) return '#ffffff';
-  return hex(...rgb.map(v => v * 255 / m));
+function pushLive() {
+  if (!S.live || !draft) return;
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(async () => {
+    const r = await fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scene: draft, types: S.types, fixtures: S.fixtures }) }).catch(() => null);
+    if (r && r.status === 423) { toast('Trwa wydarzenie — podgląd na żywo wyłączony'); setLive(false); }
+  }, 80);
 }
+window.addEventListener('beforeunload', () => { if (S.live) navigator.sendBeacon && fetch('/api/preview', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: '{"scene":null}' }); });
 
 // =====================================================================
-//  WYDARZENIA
+//  WYDARZENIA (kalendarz tygodnia)
 // =====================================================================
 const DAYS = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'];
+const ORDER = [1, 2, 3, 4, 5, 6, 0]; // pon..nd
+const SHORT = { 1: 'Pon', 2: 'Wt', 3: 'Śr', 4: 'Czw', 5: 'Pt', 6: 'Sob', 0: 'Nd' };
+const H0 = 7, H1 = 23;
+const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const fmt = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 
 function renderEventList() {
-  $('eventList').innerHTML = '';
-  S.events.forEach((ev, i) => {
-    const el = document.createElement('div');
-    el.className = 'scene-item' + (ev.id === S.eventId ? ' active' : '');
+  const box = $('eventList'); box.innerHTML = '';
+  S.events.forEach(ev => {
     const n = S.scenes.filter(s => s.event_id === ev.id).length;
-    el.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${ev.color || '#888'}"></span><span>${esc(ev.name)}</span><span class="hint" style="margin-left:auto">${n} scen</span>`;
-    el.onclick = () => { S.eventId = ev.id; renderEventList(); renderEventEditor(); };
-    $('eventList').appendChild(el);
+    const when = (ev.schedule || []).map(r => SHORT[r.day] + ' ' + r.start + '–' + r.end).join(', ') || 'tylko ręcznie';
+    const b = document.createElement('button');
+    b.className = 'list-item' + (ev.id === S.eventId ? ' active' : '');
+    b.style.height = '72px';
+    b.innerHTML = `<span class="dot" style="width:14px;height:14px;background:${ev.color || '#888'}"></span>
+      <span style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1"><span class="t">${esc(ev.name)}</span><span class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(when)}</span></span>
+      <span class="hint">${n} scen</span>`;
+    b.onclick = () => { S.eventId = ev.id; S.blockSel = null; renderEventList(); renderEventEditor(); };
+    box.appendChild(b);
   });
-  if (!S.events.length) $('eventList').innerHTML = '<div class="hint">Brak wydarzeń.</div>';
+  if (!S.events.length) box.innerHTML = '<div class="hint">Brak wydarzeń.</div>';
 }
 
 let evDraft = null;
 function renderEventEditor() {
   const box = $('eventEditor');
   const ev = S.events.find(e => e.id === S.eventId);
-  if (!ev) { box.innerHTML = '<div class="hint">Wybierz wydarzenie z listy albo dodaj nowe.<br><br>Wydarzenie to zestaw scen (np. Nabożeństwo, Młodzieżówka). Program w kościele sam przełącza wydarzenie według harmonogramu; na miejscu można je też wybrać ręcznie.</div>'; return; }
-  evDraft = JSON.parse(JSON.stringify(ev)); evDraft.schedule = evDraft.schedule || [];
+  if (!ev) { box.innerHTML = '<div class="hint">Wybierz wydarzenie z listy albo dodaj nowe.</div>'; return; }
+  if (!evDraft || evDraft.id !== ev.id) { evDraft = JSON.parse(JSON.stringify(ev)); evDraft.schedule = evDraft.schedule || []; }
+  const today = new Date().getDay();
+  const hours = []; for (let h = H0; h <= H1; h += 2) hours.push(h);
   box.innerHTML = `
-    <div class="row">
-      <input type="color" id="evColor" value="${evDraft.color || '#3b82f6'}">
-      <input type="text" id="evName" value="${esc(evDraft.name)}" style="flex:1;font-weight:600">
-      <button class="primary" id="evSave">💾 Zapisz</button>
-      <button class="danger" id="evDel">🗑</button>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <input type="color" id="evColor" value="${evDraft.color || '#3b82f6'}" style="width:52px;height:46px;border:1px solid var(--line2);border-radius:10px;background:none">
+      <input class="in" id="evName" value="${esc(evDraft.name)}" style="flex:1;min-width:200px;font-size:18px;font-weight:700">
+      <button class="btn primary" id="evSave">Zapisz wydarzenie</button>
+      <button class="small danger" id="evDel">Usuń</button>
     </div>
-    <h4 style="margin:18px 0 6px">⏱ Harmonogram</h4>
-    <div class="hint" style="margin-bottom:8px">W te dni i godziny program w kościele sam ustawi to wydarzenie (sceny na przyciskach). Puste = tylko ręcznie.</div>
-    <table><thead><tr><th>Dzień</th><th>Od</th><th>Do</th><th></th></tr></thead><tbody id="evRows"></tbody></table>
-    <button style="margin-top:10px" id="evAdd">＋ Dodaj termin</button>
-    <div class="row" style="margin-top:18px"><button id="evScenes">🎬 Pokaż sceny tego wydarzenia</button></div>`;
-  const draw = () => {
-    const tb = $('evRows'); tb.innerHTML = '';
-    evDraft.schedule.forEach((r, i) => {
-      const tr = document.createElement('tr');
-      tr.innerHTML = `<td><select>${DAYS.map((d, k) => `<option value="${k}" ${Number(r.day) === k ? 'selected' : ''}>${d}</option>`).join('')}</select></td>
-        <td><input type="time" value="${r.start || ''}" style="background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px"></td>
-        <td><input type="time" value="${r.end || ''}" style="background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px"></td>
-        <td><button class="small danger">✕</button></td>`;
-      const [st, en] = tr.querySelectorAll('input');
-      tr.querySelector('select').onchange = (e) => r.day = Number(e.target.value);
-      st.onchange = () => r.start = st.value; en.onchange = () => r.end = en.value;
-      tr.querySelector('button').onclick = () => { evDraft.schedule.splice(i, 1); draw(); };
-      tb.appendChild(tr);
-    });
-    if (!evDraft.schedule.length) tb.innerHTML = '<tr><td colspan="4" class="hint">Brak terminów — wydarzenie włączane tylko ręcznie.</td></tr>';
+    <div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:18px">Plan tygodnia</h2>
+      <span class="hint">Dotknij pustego miejsca w kolumnie dnia, żeby dodać termin. Dotknij termin, żeby go zmienić.</span></div>
+    <div class="card" style="padding:14px 16px">
+      <div class="cal">
+        <span></span>${ORDER.map(d => `<span class="day ${d === today ? 'today' : ''}">${SHORT[d]}</span>`).join('')}
+        <div style="position:relative;height:600px">${hours.map(h => `<span style="position:absolute;right:4px;top:${(h - H0) / (H1 - H0) * 100}%;transform:translateY(-50%);font-size:12px;color:#6f7682">${h}:00</span>`).join('')}</div>
+        ${ORDER.map(d => `<div class="calcol" data-day="${d}">${hours.map(h => `<div class="hl" style="top:${(h - H0) / (H1 - H0) * 100}%"></div>`).join('')}</div>`).join('')}
+      </div>
+    </div>
+    <div id="blockEd"></div>
+    <div><button class="btn" id="evScenes">Pokaż sceny tego wydarzenia ›</button></div>`;
+  // bloki: inne wydarzenia (wyblakłe) + to wydarzenie
+  const place = (col, r, ev2, mine, idx) => {
+    const a = toMin(r.start), b = toMin(r.end); if (a === null || b === null) return;
+    const top = Math.max(0, (a - H0 * 60) / ((H1 - H0) * 60) * 100), bot = Math.min(100, ((b > a ? b : 24 * 60) - H0 * 60) / ((H1 - H0) * 60) * 100);
+    const d = document.createElement('div');
+    d.className = 'blk' + (mine ? '' : ' other') + (mine && S.blockSel === idx ? ' sel' : '');
+    d.style.top = top + '%'; d.style.height = Math.max(4, bot - top) + '%';
+    d.style.background = (ev2.color || '#3b82f6') + (mine ? 'cc' : '55'); d.style.border = '1px solid ' + (ev2.color || '#3b82f6');
+    d.innerHTML = `<b>${esc(ev2.name)}</b><span>${r.start}–${r.end}</span>`;
+    if (mine) d.onclick = (e) => { e.stopPropagation(); S.blockSel = idx; renderEventEditor(); };
+    else d.onclick = (e) => e.stopPropagation();
+    col.appendChild(d);
   };
-  draw();
-  $('evName').oninput = () => evDraft.name = $('evName').value;
-  $('evColor').oninput = () => evDraft.color = $('evColor').value;
-  $('evAdd').onclick = () => { evDraft.schedule.push({ day: 0, start: '09:00', end: '13:00' }); draw(); };
+  box.querySelectorAll('.calcol').forEach(col => {
+    const day = Number(col.dataset.day);
+    S.events.filter(e => e.id !== ev.id).forEach(e2 => (e2.schedule || []).filter(r => Number(r.day) === day).forEach(r => place(col, r, e2, false)));
+    evDraft.schedule.forEach((r, i) => { if (Number(r.day) === day) place(col, r, evDraft, true, i); });
+    col.onclick = (e) => {
+      const rect = col.getBoundingClientRect();
+      const m = Math.round((H0 * 60 + (e.clientY - rect.top) / rect.height * (H1 - H0) * 60) / 30) * 30;
+      evDraft.schedule.push({ day, start: fmt(m), end: fmt(Math.min(m + 120, 23 * 60 + 59)) });
+      S.blockSel = evDraft.schedule.length - 1; evDraft._dirty = true; renderEventEditor();
+    };
+  });
+  // edycja wybranego terminu
+  const r = S.blockSel !== null ? evDraft.schedule[S.blockSel] : null;
+  if (r) {
+    $('blockEd').innerHTML = `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <b>Termin:</b>
+      <select class="in" id="bDay">${ORDER.map(d => `<option value="${d}" ${Number(r.day) === d ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select>
+      od <input class="in" type="time" id="bFrom" value="${r.start}"> do <input class="in" type="time" id="bTo" value="${r.end}">
+      <button class="small danger" id="bDel">Usuń termin</button>
+      <span class="hint">Pamiętaj: „Zapisz wydarzenie”, a potem „Opublikuj”.</span></div>`;
+    $('bDay').onchange = (e) => { r.day = Number(e.target.value); evDraft._dirty = true; renderEventEditor(); };
+    $('bFrom').onchange = (e) => { r.start = e.target.value; evDraft._dirty = true; renderEventEditor(); };
+    $('bTo').onchange = (e) => { r.end = e.target.value; evDraft._dirty = true; renderEventEditor(); };
+    $('bDel').onclick = () => { evDraft.schedule.splice(S.blockSel, 1); S.blockSel = null; evDraft._dirty = true; renderEventEditor(); };
+  }
+  if (evDraft._dirty) $('evSave').textContent = 'Zapisz wydarzenie *';
+  $('evName').oninput = () => { evDraft.name = $('evName').value; evDraft._dirty = true; $('evSave').textContent = 'Zapisz wydarzenie *'; };
+  $('evColor').oninput = () => { evDraft.color = $('evColor').value; evDraft._dirty = true; $('evSave').textContent = 'Zapisz wydarzenie *'; };
   $('evSave').onclick = async () => {
-    const bad = evDraft.schedule.find(r => !r.start || !r.end);
-    if (bad) return toast('Uzupełnij godziny od–do');
-    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule }).eq('id', ev.id).select(),
-      'zapis wydarzenia (czy uruchomiłeś plik 002_wydarzenia.sql?)');
-    Object.assign(ev, rows[0]); markChanged(); renderEventList(); renderSceneFilter(); toast('Zapisano wydarzenie');
+    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule.map(({ day, start, end }) => ({ day, start, end })) }).eq('id', ev.id).select(), 'zapis wydarzenia');
+    Object.assign(ev, rows[0]); evDraft = null; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter(); toast('Zapisano wydarzenie — pamiętaj o „Opublikuj”');
   };
   $('evDel').onclick = async () => {
     const n = S.scenes.filter(s => s.event_id === ev.id).length;
@@ -625,7 +721,7 @@ function renderEventEditor() {
     if (n) await q(sb.from('scenes').update({ event_id: null }).eq('event_id', ev.id), 'przenoszenie scen');
     S.scenes.forEach(s => { if (s.event_id === ev.id) s.event_id = null; });
     await q(sb.from('events').delete().eq('id', ev.id), 'usuwanie wydarzenia');
-    S.events = S.events.filter(e => e !== ev); S.eventId = null; markChanged();
+    S.events = S.events.filter(e => e !== ev); S.eventId = null; evDraft = null; markChanged();
     renderEventList(); renderEventEditor(); renderSceneFilter(); renderSceneList();
   };
   $('evScenes').onclick = () => {
@@ -636,9 +732,43 @@ function renderEventEditor() {
 
 $('newEvent').onclick = async () => {
   const name = prompt('Nazwa wydarzenia (np. Młodzieżówka):', ''); if (!name) return;
-  const rows = await q(sb.from('events').insert({ name, color: '#22c55e', sort: S.events.length + 1 }).select(), 'nowe wydarzenie');
-  S.events.push(rows[0]); S.eventId = rows[0].id; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter();
+  const colors = ['#22c55e', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444'];
+  const rows = await q(sb.from('events').insert({ name, color: colors[S.events.length % colors.length], sort: S.events.length + 1 }).select(), 'nowe wydarzenie');
+  S.events.push(rows[0]); S.eventId = rows[0].id; evDraft = null; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter();
 };
+
+// =====================================================================
+//  PLAN SALI — rozmieszczanie lamp (zakładka Lampy)
+// =====================================================================
+function renderLayout() {
+  const el = $('layoutPlan'); if (!el) return;
+  buildPlan(el, true);
+  el.querySelectorAll('.fxt').forEach(d => {
+    const f = S.fixtures.find(x => x.id === d.dataset.id); const t = typeById(f.type_id);
+    d.querySelectorAll('.segs span').forEach(s => s.style.background = '#2a2f38');
+    const one = d.querySelector('.one, .round'); if (one) one.style.background = '#2a2f38';
+  });
+}
+function enableDrag(d, area, f) {
+  d.addEventListener('pointerdown', (e) => {
+    d.setPointerCapture(e.pointerId); d.style.zIndex = 5;
+    const move = (ev) => {
+      const r = area.getBoundingClientRect();
+      const x = Math.max(0.03, Math.min(0.97, (ev.clientX - r.left) / r.width));
+      const y = Math.max(0.06, Math.min(0.94, (ev.clientY - r.top) / r.height));
+      d.style.left = (x * 100) + '%'; d.style.top = (y * 100) + '%'; d._pos = [x, y];
+    };
+    const up = async () => {
+      d.removeEventListener('pointermove', move); d.removeEventListener('pointerup', up); d.style.zIndex = '';
+      if (!d._pos) return;
+      const [x, y] = d._pos; d._pos = null;
+      f.pos_x = Math.round(x * 1000) / 1000; f.pos_y = Math.round(y * 1000) / 1000;
+      await q(sb.from('fixtures').update({ pos_x: f.pos_x, pos_y: f.pos_y }).eq('id', f.id), 'położenie lampy');
+      markChanged();
+    };
+    d.addEventListener('pointermove', move); d.addEventListener('pointerup', up);
+  });
+}
 
 // =====================================================================
 //  LAMPY
@@ -783,6 +913,9 @@ $('newType').onclick = async () => {
   S.types.push(rows[0]); S.typeId = rows[0].id; renderTypeList(); renderTypeEditor();
 };
 
+// po zmianie lamp odśwież też plan sali
+const _renderFixtures = renderFixtures;
+renderFixtures = function () { _renderFixtures(); if (!$('tab-fixtures').classList.contains('hidden')) renderLayout(); };
 window.addEventListener('beforeunload', e => { if (S.dirtyScene) { e.preventDefault(); e.returnValue = ''; } });
 </script>
 </body>

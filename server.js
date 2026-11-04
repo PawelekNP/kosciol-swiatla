@@ -97,11 +97,11 @@ function scenesForUi() {
   const snap = player.snapshot || {};
   return orderedScenes().map((sc, i) => {
     const chans = Render.sceneToChannels(snap, sc);
-    const colors = (snap.fixtures || []).slice(0, 6).map(f => {
+    const colors = [...(snap.fixtures || [])].sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.address - b.address).slice(0, 16).map(f => {
       const t = Render.typeOf(snap, f);
       return Render.previewColor(t, chans.slice(f.address - 1, f.address - 1 + t.channels.length));
     });
-    return { id: sc.id, name: sc.name, fade_ms: sc.fade_ms, colors, slot: i + 1, common: !sc.event_id };
+    return { id: sc.id, name: sc.name, fade_ms: sc.fade_ms, colors, slot: i + 1, common: !sc.event_id, fx: Render.hasEffects(sc) };
   });
 }
 
@@ -118,10 +118,63 @@ function readBody(req) {
   });
 }
 
+// ---- Pełny stan dla ekranów (strumień na żywo) ----
+function fullState() {
+  return {
+    version: VERSION,
+    dmx: dmx.status(),
+    player: player.status(),
+    scenes: scenesForUi(),
+    event: eventStatus(),
+    cloud: { ...cloud.status, email: cloud.email || null, configured: cloud.configured() },
+    companion: { url: config.companionUrl, ...companion.status },
+    pending: pendingSnapshot ? { publishedAt: pendingSnapshot.published_at, id: pendingSnapshot._publicationId } : null,
+    lockDuringEvent: config.lockDuringEvent !== false,
+    update: updater.status
+  };
+}
+const streamClients = new Set();
+let lastStateJson = '';
+setInterval(() => {
+  if (!streamClients.size) return;
+  const st = fullState();
+  const json = JSON.stringify({ ...st, dmx: { ...st.dmx, fps: undefined, frameMs: undefined } });
+  const changed = json !== lastStateJson;
+  lastStateJson = json;
+  const msg = 'data: ' + JSON.stringify(st) + '\n\n';
+  for (const res of streamClients) {
+    if (changed || !res._lastSent || Date.now() - res._lastSent > 5000) { res.write(msg); res._lastSent = Date.now(); }
+  }
+}, 250);
+
+function cors(res) {
+  // panel edycji z Vercela może wysyłać podgląd na żywo, gdy działa w sieci kościoła
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+}
+
 const server = http.createServer(async (req, res) => {
+  cors(res);
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, 'http://x');
 
   try {
+    if (url.pathname === '/api/stream') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write('retry: 2000\n\n');
+      res.write('data: ' + JSON.stringify(fullState()) + '\n\n'); res._lastSent = Date.now();
+      streamClients.add(res);
+      req.on('close', () => streamClients.delete(res));
+      return;
+    }
+    if (url.pathname === '/api/preview' && req.method === 'POST') {
+      const { scene, types, fixtures } = await readBody(req);
+      if (config.lockDuringEvent !== false && eventRunning()) return sendJson(res, 423, { error: 'Trwa wydarzenie — podgląd wyłączony' });
+      if (!scene) { player.stopPreview(); return sendJson(res, 200, { ok: true }); }
+      player.preview(scene, types && fixtures ? { types, fixtures } : null);
+      return sendJson(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/status' && req.method === 'GET') {
       return sendJson(res, 200, {
         ...dmx.status(), version: VERSION, player: player.status(),

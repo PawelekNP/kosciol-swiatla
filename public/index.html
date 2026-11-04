@@ -2,416 +2,208 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Światła kościół</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<title>Światła</title>
+<link rel="stylesheet" href="ui.css">
 <style>
-  :root { --bg:#14161a; --card:#1e2127; --line:#2d3139; --text:#e8e8ea; --dim:#9aa0a8; --accent:#3fb950; --red:#e5534b; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--line); gap:12px; flex-wrap:wrap; }
-  h1 { font-size:18px; margin:0; }
-  main { max-width:1000px; margin:0 auto; padding:20px; display:grid; gap:16px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  h2 { font-size:15px; margin:0 0 4px; }
-  p.hint { color:var(--dim); font-size:13px; margin:0 0 12px; }
-  button, select, input[type=number] { background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 12px; font-size:14px; }
-  button { cursor:pointer; }
-  button:hover { border-color:#555; }
-  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  #blackout { background:var(--red); border:none; font-weight:600; padding:10px 18px; }
-  .status { font-size:13px; padding:4px 10px; border-radius:20px; background:#2a2e36; }
-  .status.ok { background:#1f3a26; color:#7ee08f; }
-  .status.err { background:#3d1f1f; color:#ff9b94; }
-  .faders { display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:10px; }
-  .fader { background:#181a1f; border:1px solid var(--line); border-radius:8px; padding:10px; text-align:center; }
-  .fader label { display:block; font-size:12px; color:var(--dim); margin-bottom:6px; }
-  .fader input[type=range] { width:100%; }
-  .fader .val { font-variant-numeric:tabular-nums; font-size:13px; margin-top:4px; }
-  .panel-row { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
-  .swatch { width:46px; height:46px; border-radius:6px; border:1px solid var(--line); }
-  .err-text { color:#ff9b94; font-size:13px; margin-top:8px; }
-  .scene-btns { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }
-  .hidden { display:none !important; }
-  .chip { background:#181a1f; border:1px solid var(--line); border-radius:20px; padding:6px 14px; font-size:14px; }
-  .chip.active { border-color:var(--accent); background:#1f3a26; color:#7ee08f; }
-  .scene-btn .sub { font-size:11px; font-weight:400; color:var(--dim); margin-top:4px; }
-  .scene-btn { background:#181a1f; border:2px solid var(--line); border-radius:10px; padding:14px 12px; text-align:left; font-size:15px; font-weight:600; }
-  .scene-btn.active { border-color:var(--accent); background:#1f3a26; }
-  .scene-btn .dots { display:flex; gap:4px; margin-top:8px; }
-  .scene-btn .dots span { width:12px; height:12px; border-radius:50%; border:1px solid #0006; }
-  details.tools > summary { cursor:pointer; font-weight:600; padding:6px 0; }
-  details.tools[open] > summary { margin-bottom:12px; }
-  details.tools section { margin-bottom:16px; }
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { height: 76px; padding: 0 28px; display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--line); flex: none; }
+  .logo { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; }
+  .logo i { width: 40px; height: 40px; border-radius: 10px; background: #1d2a20; display: flex; align-items: center; justify-content: center; }
+  .now { display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 12px; background: var(--blue-bg); border: 1px solid #2b3b5c; border-radius: 999px; }
+  .now b { font-size: 16px; } .now span.sub { font-size: 14px; color: #9fb3d9; }
+  .stat { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--dim); }
+  .stat a { color: var(--dim); text-decoration: none; display: flex; align-items: center; gap: 6px; }
+  .clock { font-size: 26px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; margin-left: 8px; }
+  .body { flex: 1; display: flex; gap: 24px; padding: 24px 28px 20px; min-height: 0; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+  main h1 { margin: 0; font-size: 22px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; overflow-y: auto; align-content: start; padding-bottom: 4px; }
+  .scene { height: 156px; padding: 16px 18px; border-radius: 16px; background: var(--card); border: 1px solid #262b34; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; text-align: left; }
+  .scene:active { transform: scale(0.985); }
+  .scene.on { background: var(--ok-bg); border: 3px solid var(--ok); box-shadow: 0 0 0 4px rgba(63,185,80,.15); padding: 14px 16px; }
+  .scene .top { display: flex; align-items: center; gap: 10px; width: 100%; }
+  .scene .num { font-size: 15px; font-weight: 600; color: var(--dim2); font-variant-numeric: tabular-nums; }
+  .scene .name { font-size: 21px; font-weight: 700; }
+  .scene .badge { margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: #0f1115; background: var(--ok); padding: 4px 8px; border-radius: 6px; }
+  .scene .fx { margin-left: auto; font-size: 12px; color: #c4b5fd; }
+  .scene .lamps { display: flex; gap: 4px; width: 100%; height: 34px; margin-top: auto; }
+  .scene .lamps span { flex: 1; border-radius: 4px; }
+  .scene .common { font-size: 12px; color: var(--dim2); }
+  aside { width: 268px; display: flex; flex-direction: column; gap: 16px; flex: none; }
+  .master { flex: 1; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; min-height: 0; }
+  .master h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--dim); align-self: flex-start; }
+  .master .val { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .mrow { display: flex; gap: 16px; flex: 1; width: 100%; justify-content: center; min-height: 0; }
+  .pm { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+  .pm button { width: 64px; height: 64px; border-radius: 14px; border: 1px solid var(--line2); background: #1f232b; font-size: 30px; font-weight: 600; }
+  .vslider { width: 64px; border-radius: 16px; background: #1f232b; border: 1px solid var(--line2); position: relative; overflow: hidden; touch-action: none; cursor: ns-resize; min-height: 120px; }
+  .vslider div { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(var(--gold-2), var(--gold-1)); }
+  .fade { height: 72px; border-radius: 16px; font-size: 18px; }
+  .off { height: 88px; border-radius: 16px; border: none; background: var(--red); color: #fff; font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+  footer { height: 84px; border-top: 1px solid var(--line); padding: 0 28px; display: flex; align-items: center; gap: 12px; flex: none; overflow-x: auto; }
+  footer .lbl { font-size: 14px; color: var(--dim); margin-right: 4px; white-space: nowrap; }
+  footer .btn { white-space: nowrap; }
+  .pending { background: var(--warn-bg); color: var(--warn); padding: 10px 14px; border-radius: 12px; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .empty { color: var(--dim); font-size: 16px; padding: 30px 0; }
+
+  /* Telefon */
+  @media (max-width: 760px) {
+    body { height: auto; overflow: auto; }
+    header { height: auto; padding: 16px 18px 10px; flex-wrap: wrap; gap: 10px; }
+    .logo i { display: none; }
+    .now { order: 5; width: 100%; }
+    .stat .lbls, .clock { display: none; }
+    .body { flex-direction: column; padding: 12px 18px; }
+    main h1, .hintline { display: none; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; overflow: visible; }
+    .scene { height: 92px; padding: 12px 14px; border-radius: 14px; }
+    .scene.on { padding: 10px 12px; }
+    .scene .name { font-size: 16px; } .scene .num, .scene .badge, .scene .fx, .scene .common { display: none; }
+    .scene .lamps { height: 14px; gap: 3px; }
+    aside { width: auto; }
+    .master { flex-direction: row; padding: 12px 14px; }
+    .master h2 { display: none; } .master .val { font-size: 20px; width: 56px; order: 3; }
+    .mrow { flex-direction: row; align-items: center; }
+    .pm { flex-direction: row; } .pm button { width: 48px; height: 48px; font-size: 24px; }
+    .vslider { display: none; }
+    .fade { height: 56px; } .off { height: 60px; font-size: 18px; }
+    footer { position: sticky; bottom: 0; background: var(--bg); padding: 10px 18px; height: auto; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>💡 Światła kościół <span style="color:var(--dim);font-weight:400">· <span id="ver">wersja ?</span></span></h1>
-  <div class="row">
-    <span id="status" class="status">…</span>
-    <button id="blackout">⏻ WSZYSTKO OFF</button>
+  <div class="logo"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7ee08f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg></i>Światła</div>
+  <div class="now" id="now"><span class="dot" id="nowDot" style="width:12px;height:12px;background:#888"></span><b id="nowName">…</b><span class="sub" id="nowSub"></span></div>
+  <div class="stat">
+    <a href="status.html" aria-label="Stan systemu">
+      <span id="stLamps" class="dot"></span><span class="lbls">Lampy</span>
+      <span id="stDeck" class="dot" style="margin-left:10px"></span><span class="lbls">Stream Deck</span>
+      <span id="stCloud" class="dot" style="margin-left:10px"></span><span class="lbls">Chmura</span>
+    </a>
+    <span class="clock" id="clock">--:--</span>
   </div>
 </header>
 
-<main>
-  <section>
-    <div class="row" style="justify-content:space-between;margin-bottom:10px">
-      <h2 style="margin:0">🎬 Sceny</h2>
-      <div class="row">
-        <span>Master</span><input type="range" id="master" min="0" max="100" value="100" style="width:160px"><span id="masterV">100%</span>
+<div class="body">
+  <main>
+    <div style="display:flex;align-items:baseline;justify-content:space-between">
+      <h1>Sceny</h1><span class="muted hintline" style="font-size:14px">Dotknij, żeby włączyć · przejście płynne</span>
+    </div>
+    <div id="pending" class="pending hidden"></div>
+    <div class="grid" id="grid"></div>
+  </main>
+  <aside>
+    <section class="card master">
+      <h2>Jasność wszystkiego</h2>
+      <div class="val" id="mVal">100%</div>
+      <div class="mrow">
+        <div class="pm">
+          <button aria-label="Jaśniej" id="mUp">+</button>
+          <button aria-label="Ciemniej" id="mDown">−</button>
+        </div>
+        <div class="vslider" id="mSlider" role="slider" aria-label="Jasność wszystkiego" tabindex="0"><div id="mFill" style="height:100%"></div></div>
       </div>
-    </div>
-    <div id="pendingBox" class="hint hidden" style="background:#3a2f12;color:#f0c674;padding:8px 12px;border-radius:8px;margin-bottom:10px"></div>
-    <div class="row" id="eventChips" style="margin-bottom:12px"></div>
-    <div class="scene-btns" id="sceneBtns"><div class="hint">Brak scen — zaloguj komputer do chmury (niżej) i opublikuj sceny w panelu.</div></div>
-    <p class="hint" style="margin:12px 0 0">Sceny edytujesz w <a href="panel.html" style="color:#7ee08f">panelu edycji</a> (albo online). Po kliknięciu „Opublikuj” pojawią się tu w ciągu kilkunastu sekund.</p>
-  </section>
+    </section>
+    <button class="btn danger fade" id="fadeOff">Wygaś płynnie</button>
+    <button class="off" id="off">WSZYSTKO OFF</button>
+  </aside>
+</div>
 
-  <section>
-    <h2>☁️ Chmura (pobieranie scen)</h2>
-    <p class="hint" id="cloudInfo">…</p>
-    <div class="row" id="cloudLogin">
-      <input type="email" id="cEmail" placeholder="E-mail konta komputera" style="width:260px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
-      <input type="password" id="cPass" placeholder="Hasło" style="width:180px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
-      <button id="cLoginBtn">Zaloguj komputer</button>
-      <button id="cCheck">↻ Sprawdź teraz</button>
-    </div>
-  </section>
+<footer id="events"></footer>
 
-  <section>
-    <h2>🎛 Companion / Stream Deck</h2>
-    <p class="hint" id="compInfo">…</p>
-    <div class="row">
-      <input type="text" id="compUrl" placeholder="http://127.0.0.1:8000" style="width:260px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
-      <button id="compSave">Zapisz adres</button>
-    </div>
-    <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Jak ustawić przyciski w Companionie (ściąga)</summary>
-      <div class="hint" style="line-height:1.7;margin-top:8px">
-        <b>Zmienne własne</b> (Companion → Variables → Custom Variables), utwórz raz:<br>
-        <code>sw_1</code> … <code>sw_10</code> (nazwy scen), <code>sw_aktywna</code> (numer aktywnej sceny), <code>sw_master</code><br>
-        <b>Przycisk sceny nr 1:</b> tekst <code>$(custom:sw_1)</code> · akcja <i>Generic HTTP → GET</i> <code>http://127.0.0.1:3300/api/slot/1</code><br>
-        · feedback <i>internal: Variable: Check value</i> → <code>$(custom:sw_aktywna)</code> = <code>1</code> → tło zielone<br>
-        <b>Wszystko OFF:</b> <code>http://127.0.0.1:3300/api/off</code> (płynnie: <code>/api/off?fade=2000</code>)<br>
-        <b>Wydarzenie:</b> <code>/api/event/1</code> (1 = pierwsze z listy w panelu), <code>/api/event/auto</code> (wg harmonogramu) · opcjonalna zmienna <code>sw_wydarzenie</code> z nazwą<br>
-        <b>Master:</b> <code>/api/master/up</code>, <code>/api/master/down</code>, <code>/api/master/100</code> · tekst <code>Master $(custom:sw_master)%</code>
-      </div>
-    </details>
-  </section>
-
-  <section>
-    <h2>⚙️ Program</h2>
-    <p class="hint" id="updInfo">…</p>
-    <div class="row">
-      <button id="updCheck">↻ Sprawdź aktualizacje</button>
-      <button id="updInstall" class="hidden">⬇ Zaktualizuj teraz</button>
-      <label class="hint"><input type="checkbox" id="lockChk"> Nie zmieniaj scen w trakcie wydarzenia (nowe sceny wejdą po jego końcu)</label>
-    </div>
-    <div class="row" style="margin-top:12px">
-      <button id="stopBtn" style="color:#ff9b94">⏻ Zatrzymaj program (np. żeby wrócić do QLC+)</button>
-    </div>
-    <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Token GitHub (tylko jeśli repozytorium jest prywatne)</summary>
-      <div class="row" style="margin-top:8px">
-        <input type="password" id="ghToken" placeholder="github_pat_..." style="width:320px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
-        <button id="ghSave">Zapisz token</button>
-      </div>
-    </details>
-  </section>
-
-  <details class="tools">
-  <summary>🛠 Narzędzia techniczne (połączenie USB, test kanałów)</summary>
-  <section>
-    <h2>1. Połączenie z interfejsem USB</h2>
-    <p class="hint">Najpierw <b>zamknij QLC+</b> (tylko jeden program naraz może używać interfejsu). Wybierz pozycję z gwiazdką ⭐ (FTDI — zalecane) i kliknij Połącz.</p>
-    <div class="row">
-      <select id="ports"><option>Szukam portów…</option></select>
-      <button id="refresh">↻ Odśwież</button>
-      <button id="connect">Połącz</button>
-      <button id="disconnect">Rozłącz</button>
-    </div>
-    <div id="connError" class="err-text"></div>
-  </section>
-
-  <section>
-    <h2>2. PC-ty (dimmer, kanały 1–4)</h2>
-    <p class="hint">Przesuń suwak — odpowiednia lampa powinna się rozjaśnić.</p>
-    <div class="faders" id="dimmers"></div>
-  </section>
-
-  <section>
-    <h2>3. Panele LED (test koloru)</h2>
-    <p class="hint">Zakładam tryb 24 kanały = 8 segmentów × (R,G,B) od adresu panelu. Jeśli kolory wyjdą dziwnie — nic nie szkodzi, sprawdzimy kanały w punkcie 4.</p>
-    <div id="panels"></div>
-  </section>
-
-  <section>
-    <h2>4. Tester kanałów</h2>
-    <p class="hint">Wpisz adres początkowy i ruszaj suwakami, żeby sprawdzić, co robi każdy kanał.</p>
-    <div class="row" style="margin-bottom:12px">
-      Od kanału <input type="number" id="testStart" value="67" min="1" max="489" style="width:90px">
-      <button id="prev">◀ −24</button><button id="next">+24 ▶</button>
-      <button id="zeroTest">Wyzeruj te kanały</button>
-    </div>
-    <div class="faders" id="tester"></div>
-  </section>
-  </details>
-</main>
-
+<script src="live.js"></script>
 <script>
-const PANELS = [ { name: 'Panele — adres 67', addr: 67 }, { name: 'Panele — adres 92', addr: 92 } ];
-let channels = new Array(512).fill(0);
-let pending = {};
-let sendScheduled = false;
+const $ = (id) => document.getElementById(id);
+const esc = Live.esc;
+let S = null, masterLocal = null, masterTimer = null;
 
-function send(values) {
-  Object.assign(pending, values);
-  for (const [ch, v] of Object.entries(values)) channels[ch - 1] = v;
-  if (sendScheduled) return;
-  sendScheduled = true;
-  setTimeout(async () => {
-    const body = { values: pending };
-    pending = {}; sendScheduled = false;
-    try { await fetch('/api/channels', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) }); } catch {}
-  }, 30);
+// zegar
+function tick() { const d = new Date(); $('clock').textContent = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }); }
+tick(); setInterval(tick, 10000);
+
+Live.on(st => { S = st; render(); });
+
+function render() {
+  const st = S;
+  // statusy
+  $('stLamps').className = 'dot ' + (st.dmx.connected ? 'ok' : 'err');
+  $('stDeck').className = 'dot ' + (!st.companion.url ? 'warn' : st.companion.ok ? 'ok' : 'err');
+  $('stCloud').className = 'dot ' + (st.cloud.online ? 'ok' : st.cloud.configured ? 'warn' : 'err');
+  // bieżące wydarzenie
+  const ev = st.event;
+  const evObj = ev.events.find(e => e.id === ev.activeEventId);
+  $('nowDot').style.background = evObj ? (evObj.color || '#3b82f6') : '#6f7682';
+  $('nowName').textContent = ev.activeEventName || 'Bez wydarzenia';
+  $('nowSub').textContent = ev.mode === 'manual' ? 'wybrane ręcznie' : (ev.activeEventName ? 'automatycznie' : 'tylko sceny wspólne');
+  // oczekujące sceny
+  const pb = $('pending');
+  if (st.pending) {
+    pb.classList.remove('hidden');
+    pb.innerHTML = '⏳ Czekają nowe sceny — wejdą po zakończeniu wydarzenia. <button class="btn" style="height:40px;margin-left:auto" id="applyP">Wczytaj teraz</button>';
+    $('applyP').onclick = () => Live.post('/api/pending/apply');
+  } else pb.classList.add('hidden');
+  renderScenes(); renderMaster(); renderEvents();
 }
 
-function fader(container, label, ch, onChange) {
-  const el = document.createElement('div');
-  el.className = 'fader';
-  el.innerHTML = `<label>${label}</label><input type="range" min="0" max="255" value="${channels[ch-1]}"><div class="val">${channels[ch-1]}</div>`;
-  const input = el.querySelector('input'), val = el.querySelector('.val');
-  input.addEventListener('input', () => {
-    val.textContent = input.value;
-    send({ [ch]: Number(input.value) });
-    onChange && onChange();
-  });
-  el.sync = () => { input.value = channels[ch-1]; val.textContent = channels[ch-1]; };
-  container.appendChild(el);
-  return el;
-}
-
-// --- dimmery
-const dimmerFaders = [];
-function buildDimmers() {
-  const box = document.getElementById('dimmers'); box.innerHTML = '';
-  for (let i = 1; i <= 4; i++) dimmerFaders.push(fader(box, `PC ${i} (kanał ${i})`, i));
-}
-
-// --- panele
-function buildPanels() {
-  const box = document.getElementById('panels'); box.innerHTML = '';
-  PANELS.forEach(p => {
-    const row = document.createElement('div');
-    row.className = 'panel-row';
-    row.innerHTML = `<b style="min-width:170px">${p.name}</b>
-      <input type="color" value="#ffffff">
-      <span>Jasność</span><input type="range" min="0" max="100" value="0" style="width:160px">
-      <span class="pct">0%</span>
-      <button data-off>Wyłącz</button>`;
-    const color = row.querySelector('input[type=color]');
-    const bright = row.querySelector('input[type=range]');
-    const pct = row.querySelector('.pct');
-    const apply = () => {
-      const hex = color.value, k = Number(bright.value) / 100;
-      const r = parseInt(hex.slice(1,3),16)*k, g = parseInt(hex.slice(3,5),16)*k, b = parseInt(hex.slice(5,7),16)*k;
-      const vals = {};
-      for (let s = 0; s < 8; s++) { vals[p.addr + s*3] = Math.round(r); vals[p.addr + s*3 + 1] = Math.round(g); vals[p.addr + s*3 + 2] = Math.round(b); }
-      pct.textContent = bright.value + '%';
-      send(vals);
-      syncTester();
-    };
-    color.addEventListener('input', apply);
-    bright.addEventListener('input', apply);
-    row.querySelector('[data-off]').onclick = () => { bright.value = 0; apply(); };
-    box.appendChild(row);
+function renderScenes() {
+  const g = $('grid');
+  const key = JSON.stringify([S.scenes, S.player.activeSceneId]);
+  if (g._key === key) return; g._key = key;
+  if (!S.scenes.length) {
+    g.innerHTML = '<div class="empty">Brak scen. ' + (S.cloud.configured ? 'Dodaj je w panelu edycji i kliknij „Opublikuj”.' : 'Zaloguj komputer do chmury w <a href="status.html">Stanie systemu</a>.') + '</div>';
+    return;
+  }
+  g.innerHTML = '';
+  S.scenes.forEach(sc => {
+    const on = sc.id === S.player.activeSceneId;
+    const b = document.createElement('button');
+    b.className = 'scene' + (on ? ' on' : '');
+    b.innerHTML = `<div class="top"><span class="num">${sc.slot}</span><span class="name">${esc(sc.name)}</span>
+        ${on ? '<span class="badge">ŚWIECI</span>' : (sc.fx ? '<span class="fx">〰 efekt</span>' : '')}</div>
+      <div class="lamps">${sc.colors.map(c => `<span style="background:rgb(${Math.max(c[0], 32)},${Math.max(c[1], 36)},${Math.max(c[2], 44)})"></span>`).join('')}</div>
+      ${sc.common ? '<span class="common">wspólna — w każdym wydarzeniu</span>' : ''}`;
+    b.onclick = () => Live.post('/api/scene', { id: sc.id });
+    g.appendChild(b);
   });
 }
 
-// --- tester
-let testerFaders = [];
-function buildTester() {
-  const box = document.getElementById('tester'); box.innerHTML = '';
-  const start = Math.max(1, Math.min(489, Number(document.getElementById('testStart').value) || 1));
-  testerFaders = [];
-  for (let ch = start; ch < start + 24 && ch <= 512; ch++) testerFaders.push(fader(box, `Kanał ${ch}`, ch));
+// --- master: suwak pionowy pod palec
+function setMasterUi(v) { $('mVal').textContent = Math.round(v) + '%'; $('mFill').style.height = v + '%'; }
+function renderMaster() { if (masterLocal === null) setMasterUi(S.player.master); }
+function sendMaster(v) {
+  v = Math.max(0, Math.min(100, Math.round(v))); masterLocal = v; setMasterUi(v);
+  clearTimeout(masterTimer);
+  Live.post('/api/master', { value: v });
+  masterTimer = setTimeout(() => masterLocal = null, 800);
 }
-function syncTester() { testerFaders.forEach(f => f.sync()); dimmerFaders.forEach(f => f.sync()); }
+const sl = $('mSlider');
+function fromPointer(e) { const r = sl.getBoundingClientRect(); return (1 - (e.clientY - r.top) / r.height) * 100; }
+sl.addEventListener('pointerdown', e => { sl.setPointerCapture(e.pointerId); sendMaster(fromPointer(e)); });
+sl.addEventListener('pointermove', e => { if (sl.hasPointerCapture(e.pointerId)) sendMaster(fromPointer(e)); });
+sl.addEventListener('keydown', e => { if (e.key === 'ArrowUp') sendMaster((S ? S.player.master : 100) + 5); if (e.key === 'ArrowDown') sendMaster((S ? S.player.master : 100) - 5); });
+$('mUp').onclick = () => sendMaster((masterLocal ?? S.player.master) + 10);
+$('mDown').onclick = () => sendMaster((masterLocal ?? S.player.master) - 10);
 
-document.getElementById('testStart').addEventListener('change', buildTester);
-document.getElementById('prev').onclick = () => { const i = document.getElementById('testStart'); i.value = Math.max(1, Number(i.value) - 24); buildTester(); };
-document.getElementById('next').onclick = () => { const i = document.getElementById('testStart'); i.value = Math.min(489, Number(i.value) + 24); buildTester(); };
-document.getElementById('zeroTest').onclick = () => {
-  const start = Number(document.getElementById('testStart').value); const vals = {};
-  for (let ch = start; ch < start + 24 && ch <= 512; ch++) vals[ch] = 0;
-  send(vals); syncTester();
-};
-
-// --- blackout
-document.getElementById('blackout').onclick = async () => {
-  await fetch('/api/blackout', { method:'POST' });
-  channels.fill(0); syncTester(); buildPanels(); loadScenes();
-};
-
-// --- połączenie
-async function loadPorts() {
-  const sel = document.getElementById('ports');
-  const ports = await (await fetch('/api/ports')).json();
-  sel.innerHTML = ports.length
-    ? ports.map(p => `<option value="${p.path}">${p.recommended ? '⭐ ' : ''}${p.label}</option>`).join('')
-    : '<option value="">Nie znaleziono żadnego interfejsu</option>';
-  const best = ports.find(p => p.recommended); if (best) sel.value = best.path;
-}
-document.getElementById('refresh').onclick = loadPorts;
-document.getElementById('connect').onclick = async () => {
-  const p = document.getElementById('ports').value; if (!p) return;
-  await fetch('/api/connect', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path: p }) });
-  updateStatus();
-};
-document.getElementById('disconnect').onclick = async () => { await fetch('/api/disconnect', { method:'POST' }); updateStatus(); };
-
-
-// --- sceny
-async function loadScenes() {
-  try {
-    const d = await (await fetch('/api/scenes')).json();
-    renderEvents(d.event);
-    const box = document.getElementById('sceneBtns');
-    if (!d.scenes.length) { box._key = null; box.innerHTML = '<div class="hint">Brak scen dla tego wydarzenia.</div>'; return; }
-    const key = JSON.stringify(d.scenes.map(s => [s.id, s.name, s.colors]));
-    if (box._key !== key) {
-      box._key = key; box.innerHTML = '';
-      d.scenes.forEach(sc => {
-        const b = document.createElement('button');
-        b.className = 'scene-btn'; b.dataset.id = sc.id;
-        b.innerHTML = `<span style="color:var(--dim);font-weight:400">${sc.slot}.</span> ${sc.name.replace(/</g,'&lt;')}${sc.common ? '<div class="sub">wspólna</div>' : ''}<div class="dots">${sc.colors.map(c => `<span style="background:rgb(${c.join(',')})"></span>`).join('')}</div>`;
-        b.onclick = async () => { await fetch('/api/scene', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: sc.id }) }); loadScenes(); };
-        box.appendChild(b);
-      });
-    }
-    box.querySelectorAll('.scene-btn').forEach(b => b.classList.toggle('active', b.dataset.id === d.activeSceneId));
-    const m = document.getElementById('master');
-    if (document.activeElement !== m) { m.value = d.master; document.getElementById('masterV').textContent = d.master + '%'; }
-  } catch {}
-}
-document.getElementById('master').addEventListener('input', (e) => {
-  document.getElementById('masterV').textContent = e.target.value + '%';
-  fetch('/api/master', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ value: Number(e.target.value) }) });
-});
+$('off').onclick = () => Live.post('/api/blackout', { fade_ms: 0 });
+$('fadeOff').onclick = () => Live.post('/api/blackout', { fade_ms: 3000 });
 
 // --- wydarzenia
-function renderEvents(ev) {
-  const box = document.getElementById('eventChips');
-  if (!ev) return;
-  const key = JSON.stringify(ev);
-  if (box._key === key) return; box._key = key;
-  const post = (id) => fetch('/api/event', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id }) }).then(loadScenes);
-  box.innerHTML = '<span class="hint">Wydarzenie:</span>';
-  const auto = document.createElement('button');
-  auto.className = 'chip' + (ev.mode === 'auto' ? ' active' : '');
-  auto.textContent = '⏱ Automatycznie' + (ev.mode === 'auto' ? ' — ' + (ev.scheduledEventName || 'teraz nic') : '');
-  auto.onclick = () => post('auto'); box.appendChild(auto);
-  ev.events.forEach(e => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (ev.mode === 'manual' && ev.activeEventId === e.id ? ' active' : '');
-    b.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${e.color || '#888'};margin-right:6px"></span>${e.name.replace(/</g,'&lt;')}`;
-    b.onclick = () => post(e.id); box.appendChild(b);
-  });
-  if (ev.mode === 'manual') {
-    const n = document.createElement('span'); n.className = 'hint';
-    n.textContent = 'wybrane ręcznie (do północy)'; box.appendChild(n);
-  }
+function renderEvents() {
+  const f = $('events'); const ev = S.event;
+  const key = JSON.stringify(ev); if (f._key === key) return; f._key = key;
+  f.innerHTML = '<span class="lbl">Zestaw scen:</span>';
+  const add = (html, sel, onclick) => { const b = document.createElement('button'); b.className = 'btn' + (sel ? ' sel' : ''); b.innerHTML = html; b.onclick = onclick; f.appendChild(b); };
+  add('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Automatycznie',
+    ev.mode === 'auto', () => Live.post('/api/event', { id: 'auto' }));
+  ev.events.forEach(e => add(`<span class="dot" style="width:10px;height:10px;background:${e.color || '#888'}"></span>${esc(e.name)}`,
+    ev.mode === 'manual' && ev.activeEventId === e.id, () => Live.post('/api/event', { id: e.id })));
+  const st = document.createElement('a'); st.href = 'status.html'; st.style.cssText = 'margin-left:auto;font-size:14px;white-space:nowrap';
+  st.textContent = '⚙ Stan systemu'; f.appendChild(st);
 }
-
-// --- chmura
-function showCloud(c) {
-  const el = document.getElementById('cloudInfo');
-  const t = (iso) => iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' }) : '—';
-  if (!c.configured) { el.innerHTML = '⚠ Komputer nie jest zalogowany do chmury. Wpisz e-mail i hasło konta komputera.'; return; }
-  el.innerHTML = (c.online ? '✅ Połączono jako <b>' + c.email + '</b>' : '⚠ Brak połączenia z chmurą: ' + (c.lastError || '') + ' — działam na zapisanej kopii scen.')
-    + '<br>Wersja scen: ' + (c.publicationId ? '#' + c.publicationId + ' z ' + t(c.publishedAt) : 'brak') + ' · ostatnie sprawdzenie: ' + t(c.lastCheck);
-}
-document.getElementById('cLoginBtn').onclick = async () => {
-  const r = await fetch('/api/cloud/login', { method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ email: document.getElementById('cEmail').value.trim(), password: document.getElementById('cPass').value }) });
-  const c = await r.json();
-  if (!r.ok) alert('Nie udało się: ' + (c.lastError || 'błąd'));
-  updateStatus(); loadScenes();
-};
-document.getElementById('cCheck').onclick = async () => { await fetch('/api/cloud/check', { method:'POST' }); updateStatus(); loadScenes(); };
-setInterval(loadScenes, 2000);
-
-// --- program: aktualizacje, blokada, zatrzymanie
-const jpost = (u, b) => fetch(u, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b || {}) });
-function showProgram(s) {
-  const u = s.update || {};
-  const t = (iso) => iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' }) : '—';
-  let txt = 'Wersja ' + s.version + '. ';
-  if (u.state === 'available') txt += '⬆ Dostępna nowa wersja ' + u.latest + (u.note ? ' — ' + u.note : ' — zainstaluje się sama.');
-  else if (u.state === 'installing' || u.state === 'restarting') txt += '⏳ Instaluję aktualizację ' + u.latest + '…';
-  else if (u.state === 'uptodate') txt += '✅ Aktualna.';
-  if (u.error) txt += ' ⚠ ' + u.error;
-  if (u.lastCheck) txt += ' (sprawdzono ' + t(u.lastCheck) + ')';
-  document.getElementById('updInfo').textContent = txt;
-  document.getElementById('updInstall').classList.toggle('hidden', u.state !== 'available');
-  const lk = document.getElementById('lockChk'); if (document.activeElement !== lk) lk.checked = s.lockDuringEvent;
-  const pb = document.getElementById('pendingBox');
-  if (s.pending) {
-    pb.classList.remove('hidden');
-    pb.innerHTML = '⏳ Czekają nowe sceny (opublikowane ' + t(s.pending.publishedAt) + ') — wejdą po zakończeniu wydarzenia. <button id="applyPending" class="small" style="margin-left:8px">Wczytaj teraz</button>';
-    document.getElementById('applyPending').onclick = async () => { await jpost('/api/pending/apply'); updateStatus(); loadScenes(); };
-  } else pb.classList.add('hidden');
-}
-document.getElementById('updCheck').onclick = async () => { document.getElementById('updInfo').textContent = 'Sprawdzam…'; await jpost('/api/update', {}); updateStatus(); };
-document.getElementById('updInstall').onclick = async () => {
-  if (!confirm('Zaktualizować teraz? Program uruchomi się ponownie (światła mogą na chwilę zgasnąć).')) return;
-  document.getElementById('updInfo').textContent = '⏳ Pobieram i instaluję…';
-  await jpost('/api/update', { install: true });
-  setTimeout(() => location.reload(), 15000);
-};
-document.getElementById('lockChk').onchange = (e) => jpost('/api/settings', { lockDuringEvent: e.target.checked });
-document.getElementById('ghSave').onclick = async () => { await jpost('/api/settings', { githubToken: document.getElementById('ghToken').value }); document.getElementById('ghToken').value = ''; await jpost('/api/update', {}); updateStatus(); };
-document.getElementById('stopBtn').onclick = async () => {
-  if (!confirm('Zatrzymać program świateł? Światła zgasną. Żeby włączyć ponownie — kliknij ikonkę „Swiatla kosciol” na pulpicie.')) return;
-  await jpost('/api/shutdown');
-  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui;color:#ddd">Program zatrzymany. Uruchomisz go ikonką „Swiatla kosciol” na pulpicie.</div>';
-};
-
-// --- companion
-function showCompanion(c) {
-  const el = document.getElementById('compInfo');
-  const inp = document.getElementById('compUrl');
-  if (document.activeElement !== inp && !inp._touched) inp.value = c.url || '';
-  if (!c.url) { el.innerHTML = 'Wyłączone (pusty adres).'; return; }
-  el.innerHTML = c.ok ? '✅ Companion odbiera nazwy scen (' + c.url + ')'
-    : (c.lastError ? '⚠ ' + c.lastError : '… łączę z ' + c.url);
-}
-document.getElementById('compUrl').addEventListener('input', e => e.target._touched = true);
-document.getElementById('compSave').onclick = async () => {
-  const inp = document.getElementById('compUrl'); inp._touched = false;
-  await fetch('/api/companion', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: inp.value }) });
-  updateStatus();
-};
-
-async function updateStatus() {
-  try {
-    const s = await (await fetch('/api/status')).json();
-    const el = document.getElementById('status');
-    document.getElementById('ver').textContent = 'wersja ' + s.version;
-    if (s.connected) { el.className = 'status ok'; el.textContent = `● Połączono (${s.mode}) · ${s.fps} kl/s · ramka ${s.frameMs} ms`; }
-    else { el.className = 'status err'; el.textContent = '● Brak połączenia z interfejsem'; }
-    document.getElementById('connError').textContent = s.error || '';
-    if (s.cloud) showCloud(s.cloud);
-    if (s.companion) showCompanion(s.companion);
-    showProgram(s);
-  } catch {
-    const el = document.getElementById('status'); el.className = 'status err'; el.textContent = '● Program nie odpowiada';
-  }
-}
-
-(async () => {
-  try { channels = await (await fetch('/api/channels')).json(); } catch {}
-  buildDimmers(); buildPanels(); buildTester();
-  loadPorts(); updateStatus(); loadScenes(); setInterval(updateStatus, 1500);
-})();
 </script>
 </body>
 </html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stan systemu — Światła</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 28px; display: flex; flex-direction: column; gap: 22px; }
+  .head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .head h1 { margin: 0; font-size: 26px; font-weight: 800; }
+  .overall { margin-left: auto; height: 40px; padding: 0 16px; border-radius: 999px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 14px; }
+  .tile { padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
+  .tile h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .tile h2 .dot { width: 12px; height: 12px; }
+  .tile p { margin: 0; font-size: 15px; color: #c9ced6; }
+  .tile small { font-size: 13px; color: var(--dim2); }
+  .tile .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  input.in { height: 48px; border-radius: 10px; border: 1px solid var(--line2); background: var(--card2); padding: 0 12px; font-size: 15px; min-width: 0; flex: 1; }
+  .line { padding: 18px 20px; display: flex; align-items: center; gap: 16px; }
+  .bottom { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <a href="/" class="btn" style="text-decoration:none">‹ Wróć</a>
+    <h1>Stan systemu</h1>
+    <span class="overall" id="overall">…</span>
+  </div>
+
+  <div class="tiles">
+    <section class="card tile">
+      <h2><span class="dot" id="dLamps"></span>Lampy</h2>
+      <p id="tLamps">…</p><small>Program sam łączy się z interfejsem USB, także po wyjęciu i włożeniu kabla.</small>
+    </section>
+
+    <section class="card tile">
+      <h2><span class="dot" id="dCloud"></span>Sceny z internetu</h2>
+      <p id="tCloud">…</p><small id="sCloud"></small>
+      <div class="row" id="cloudForm">
+        <input class="in" type="email" id="cEmail" placeholder="E-mail konta komputera">
+        <input class="in" type="password" id="cPass" placeholder="Hasło">
+        <button class="btn" id="cLogin">Zaloguj</button>
+      </div>
+      <div class="row"><button class="btn" id="cCheck">↻ Sprawdź teraz</button><button class="btn" id="cChange">Zmień konto</button></div>
+    </section>
+
+    <section class="card tile">
+      <h2><span class="dot" id="dDeck"></span>Stream Deck (Companion)</h2>
+      <p id="tDeck">…</p>
+      <div class="row"><input class="in" id="compUrl" placeholder="http://192.168.50.37:8000"><button class="btn" id="compSave">Zapisz</button></div>
+    </section>
+
+    <section class="card tile">
+      <h2><span class="dot" id="dProg"></span>Program</h2>
+      <p id="tProg">…</p><small id="sProg"></small>
+      <div class="row"><button class="btn" id="uCheck">↻ Sprawdź aktualizacje</button><button class="btn primary hidden" id="uInstall">⬇ Zaktualizuj teraz</button></div>
+    </section>
+  </div>
+
+  <section class="card line">
+    <button class="toggle" id="lock" aria-label="Nie zmieniaj scen w trakcie nabożeństwa"></button>
+    <div><div style="font-size:16px;font-weight:600">Nie zmieniaj scen w trakcie wydarzenia</div>
+      <div class="muted2" style="font-size:13px;margin-top:2px">Zmiany opublikowane w trakcie wydarzenia wejdą same po jego zakończeniu.</div></div>
+  </section>
+
+  <div class="bottom">
+    <button class="btn danger" id="stop" style="height:60px">⏻ Zatrzymaj program (np. żeby użyć QLC+)</button>
+    <a href="panel.html" style="margin-left:auto;font-size:15px">Panel edycji scen</a>
+    <a href="tools.html" style="font-size:15px">Narzędzia techniczne</a>
+  </div>
+
+  <details class="muted" style="font-size:14px">
+    <summary style="cursor:pointer">Token GitHub (tylko gdy repozytorium jest prywatne)</summary>
+    <div style="display:flex;gap:8px;margin-top:10px"><input class="in" type="password" id="ghToken" placeholder="github_pat_..."><button class="btn" id="ghSave">Zapisz</button></div>
+  </details>
+</div>
+
+<script src="live.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const t = (iso) => iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+let showLogin = false;
+Live.on(st => {
+  const ok = [];
+  const dot = (id, state) => { $(id).className = 'dot ' + state; ok.push(state); };
+  // lampy
+  dot('dLamps', st.dmx.connected ? 'ok' : 'err');
+  $('tLamps').textContent = st.dmx.connected ? `Interfejs połączony · ${st.dmx.fps} klatek/s` : 'Nie widzę interfejsu USB — sprawdź kabel';
+  // chmura
+  const c = st.cloud;
+  dot('dCloud', c.online ? 'ok' : c.configured ? 'warn' : 'err');
+  $('tCloud').textContent = !c.configured ? 'Komputer nie jest zalogowany' : c.online ? `Aktualne — opublikowane ${t(c.publishedAt)}` : `Brak połączenia (${c.lastError || '?'}) — działam na zapisanej kopii`;
+  $('sCloud').textContent = c.configured ? `Konto: ${c.email} · sprawdzono ${t(c.lastCheck)}` : '';
+  $('cloudForm').classList.toggle('hidden', c.configured && !showLogin);
+  $('cChange').classList.toggle('hidden', !c.configured || showLogin);
+  // companion
+  const k = st.companion;
+  dot('dDeck', !k.url ? 'warn' : k.ok ? 'ok' : 'err');
+  $('tDeck').textContent = !k.url ? 'Wyłączone' : k.ok ? 'Companion odbiera nazwy scen' : (k.lastError || 'Łączę…');
+  const cu = $('compUrl'); if (document.activeElement !== cu && !cu._t) cu.value = k.url || '';
+  // program
+  const u = st.update || {};
+  dot('dProg', u.error ? 'warn' : 'ok');
+  $('tProg').textContent = `Wersja ${st.version}` + (u.state === 'available' ? ` — dostępna ${u.latest}` : u.state === 'uptodate' ? ' — aktualna' : '');
+  $('sProg').textContent = (u.error ? '⚠ ' + u.error + ' · ' : '') + (u.note ? u.note + ' · ' : '') + 'Aktualizuje się sam, poza wydarzeniami' + (u.lastCheck ? ` · sprawdzono ${t(u.lastCheck)}` : '');
+  $('uInstall').classList.toggle('hidden', u.state !== 'available');
+  $('lock').classList.toggle('on', st.lockDuringEvent);
+  // całość
+  const bad = ok.includes('err'), warn = ok.includes('warn');
+  const o = $('overall');
+  o.style.background = bad ? '#2a1516' : warn ? '#2c2410' : '#16261b';
+  o.style.border = '1px solid ' + (bad ? '#5a2b2b' : warn ? '#5c4a1a' : '#2f5a39');
+  o.style.color = bad ? '#ffb4ad' : warn ? '#f0c674' : '#a7f0b3';
+  o.innerHTML = `<span class="dot ${bad ? 'err' : warn ? 'warn' : 'ok'}" style="width:10px;height:10px"></span>` + (bad ? 'Coś wymaga uwagi' : warn ? 'Działa, z uwagami' : 'Wszystko działa');
+});
+$('cLogin').onclick = async () => {
+  const r = await Live.post('/api/cloud/login', { email: $('cEmail').value.trim(), password: $('cPass').value });
+  const j = await r.json(); if (!r.ok) Live.toast('Nie udało się: ' + (j.lastError || 'błąd')); else { showLogin = false; $('cPass').value = ''; Live.toast('Zalogowano'); }
+};
+$('cChange').onclick = () => { showLogin = true; $('cloudForm').classList.remove('hidden'); $('cChange').classList.add('hidden'); };
+$('cCheck').onclick = () => Live.post('/api/cloud/check');
+$('compUrl').oninput = (e) => e.target._t = true;
+$('compSave').onclick = async () => { $('compUrl')._t = false; await Live.post('/api/companion', { url: $('compUrl').value }); Live.toast('Zapisano'); };
+$('uCheck').onclick = async () => { Live.toast('Sprawdzam…'); await Live.post('/api/update', {}); };
+$('uInstall').onclick = async () => { if (!confirm('Zaktualizować teraz? Światła mogą na chwilę zgasnąć.')) return; Live.toast('Instaluję…'); await Live.post('/api/update', { install: true }); };
+$('lock').onclick = () => Live.post('/api/settings', { lockDuringEvent: !$('lock').classList.contains('on') });
+$('ghSave').onclick = async () => { await Live.post('/api/settings', { githubToken: $('ghToken').value }); $('ghToken').value = ''; await Live.post('/api/update', {}); Live.toast('Zapisano token'); };
+$('stop').onclick = async () => {
+  if (!confirm('Zatrzymać program świateł? Światła zgasną. Ponownie włączysz go ikonką „Swiatla kosciol” na pulpicie.')) return;
+  await Live.post('/api/shutdown');
+  document.body.innerHTML = '<div style="padding:40px;font-size:18px">Program zatrzymany. Uruchomisz go ikonką „Swiatla kosciol” na pulpicie.</div>';
+};
+</script>
+</body>
+</html>
