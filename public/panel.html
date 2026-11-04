@@ -84,6 +84,7 @@
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   button.primary:not(.btn) { height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2f8f3e; color: #fff; font-weight: 600; }
   button.danger:not(.btn):not(.small) { height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--red-text); }
+  #typeEditor button:not([class]) { height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--text); }
   #typeEditor input[type=text] { height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); padding: 0 10px; }
   #login { max-width: 380px; margin: 90px auto; display: grid; gap: 12px; padding: 24px; }
   #login input { width: 100%; }
@@ -162,6 +163,10 @@
     <aside class="side">
       <div class="scene-list" id="typeList"></div>
       <button class="dashed" id="newType">+ Nowy typ lampy</button>
+      <button class="dashed" id="importType">⬆ Wczytaj z pliku (.qxf)</button>
+      <input type="file" id="qxfFile" accept=".qxf,.xml" class="hidden">
+      <div id="importBox"></div>
+      <p class="hint" style="line-height:1.5">Pliki lamp: <a href="https://open-fixture-library.org" target="_blank" rel="noopener">open-fixture-library.org</a> (pobierz w formacie QLC+) albo z folderu <code>C:\QLC+\Fixtures</code> na komputerze z QLC+.</p>
     </aside>
     <div class="center"><div id="typeEditor" class="card"><div class="hint">Wybierz typ z listy.</div></div></div>
   </section>
@@ -173,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.9.4';
+const APP_VERSION = '0.9.5';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -918,6 +923,83 @@ $('newType').onclick = async () => {
   const name = prompt('Nazwa typu lampy (np. model):', 'Nowy typ'); if (!name) return;
   const rows = await q(sb.from('fixture_types').insert({ name, channels: [{ label: 'Jasność', kind: 'dimmer' }] }).select(), 'nowy typ');
   S.types.push(rows[0]); S.typeId = rows[0].id; renderTypeList(); renderTypeEditor();
+};
+
+// ---------- import definicji lampy z pliku QLC+ (.qxf) ----------
+function qxfKind(ch) {
+  const preset = ch.getAttribute('Preset') || '';
+  const pm = { IntensityMasterDimmer: 'dimmer', IntensityDimmer: 'dimmer', IntensityRed: 'red', IntensityGreen: 'green', IntensityBlue: 'blue',
+    IntensityWhite: 'white', IntensityAmber: 'amber', IntensityUV: 'uv', PositionPan: 'pan', PositionTilt: 'tilt' };
+  if (pm[preset]) return pm[preset];
+  if (/^Shutter/.test(preset)) return 'strobe';
+  if (/Fine$/.test(preset)) return 'other';
+  const grp = ch.querySelector('Group'); const g = grp ? grp.textContent.trim() : '';
+  const byte = grp ? grp.getAttribute('Byte') : '0';
+  const col = (ch.querySelector('Colour') || {}).textContent;
+  if (g === 'Intensity') {
+    if (byte === '1') return 'other';
+    const cm = { Red: 'red', Green: 'green', Blue: 'blue', White: 'white', Amber: 'amber', UV: 'uv' };
+    return cm[(col || '').trim()] || 'dimmer';
+  }
+  if (g === 'Shutter') return 'strobe';
+  if (g === 'Pan') return byte === '1' ? 'other' : 'pan';
+  if (g === 'Tilt') return byte === '1' ? 'other' : 'tilt';
+  return 'other';
+}
+function parseQxf(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('To nie jest poprawny plik .qxf');
+  const get = (sel) => (doc.querySelector(sel) || {}).textContent || '';
+  const chans = {}; doc.querySelectorAll('FixtureDefinition > Channel').forEach(c => chans[c.getAttribute('Name')] = c);
+  const modes = [...doc.querySelectorAll('FixtureDefinition > Mode')].map(m => {
+    const list = [...m.querySelectorAll(':scope > Channel')].sort((a, b) => Number(a.getAttribute('Number')) - Number(b.getAttribute('Number'))).map(c => c.textContent.trim());
+    const heads = [...m.querySelectorAll(':scope > Head')].map(h => [...h.querySelectorAll('Channel')].map(c => Number(c.textContent)));
+    const channels = list.map((name, i) => {
+      const def = chans[name]; const kind = def ? qxfKind(def) : 'other';
+      const o = { label: name, kind };
+      const hi = heads.findIndex(h => h.includes(i));
+      if (heads.length > 1 && hi >= 0 && ['red', 'green', 'blue', 'white', 'amber', 'uv'].includes(kind)) o.segment = hi + 1;
+      return o;
+    });
+    // brak "głowic" w pliku, a kilka kanałów czerwonych -> kolejne segmenty
+    if (!channels.some(c => c.segment) && channels.filter(c => c.kind === 'red').length > 1) {
+      const cnt = {};
+      channels.forEach(c => { if (['red', 'green', 'blue', 'white', 'amber', 'uv'].includes(c.kind)) { cnt[c.kind] = (cnt[c.kind] || 0) + 1; c.segment = cnt[c.kind]; } });
+    }
+    return { name: m.getAttribute('Name'), channels };
+  });
+  return { manufacturer: get('Manufacturer'), model: get('Model'), modes };
+}
+$('importType').onclick = () => $('qxfFile').click();
+$('qxfFile').onchange = async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  e.target.value = '';
+  let fx;
+  try { fx = parseQxf(await file.text()); } catch (err) { return toast(err.message); }
+  if (!fx.modes.length) return toast('W pliku nie ma żadnego trybu lampy');
+  const box = $('importBox');
+  box.innerHTML = `<div class="card" style="display:grid;gap:10px;margin-top:6px">
+    <b>${esc(fx.manufacturer)} ${esc(fx.model)}</b>
+    <label class="l">Tryb (ustaw ten sam na lampie)</label>
+    <select class="in" id="qxfMode">${fx.modes.map((m, i) => `<option value="${i}">${esc(m.name)} — ${m.channels.length} kan.</option>`).join('')}</select>
+    <div class="hint" id="qxfPrev"></div>
+    <button class="btn primary" id="qxfAdd">Dodaj ten typ lampy</button>
+    <button class="small" id="qxfCancel">Anuluj</button></div>`;
+  const prev = () => {
+    const m = fx.modes[$('qxfMode').value];
+    const segs = new Set(m.channels.filter(c => c.segment).map(c => c.segment)).size;
+    const kinds = [...new Set(m.channels.map(c => KIND_NAME[c.kind]))].join(', ');
+    $('qxfPrev').textContent = `${m.channels.length} kanałów${segs > 1 ? ' · ' + segs + ' segmentów' : ''} · ${kinds}`;
+  };
+  $('qxfMode').onchange = prev; prev();
+  $('qxfCancel').onclick = () => box.innerHTML = '';
+  $('qxfAdd').onclick = async () => {
+    const m = fx.modes[$('qxfMode').value];
+    const name = `${fx.manufacturer} ${fx.model} (${m.name})`.trim();
+    const rows = await q(sb.from('fixture_types').insert({ name, channels: m.channels }).select(), 'import typu');
+    S.types.push(rows[0]); S.typeId = rows[0].id; box.innerHTML = ''; renderTypeList(); renderTypeEditor();
+    toast('Dodano typ: ' + name + ' — sprawdź kanały i dodaj lampę w zakładce Lampy');
+  };
 };
 
 // po zmianie lamp odśwież też plan sali
