@@ -1,6 +1,8 @@
 // Połączenie na żywo z programem: stan przychodzi sam (bez odświeżania strony).
 // - po zgubieniu połączenia pokazuje nakładkę i sam łączy się ponownie,
 // - po aktualizacji programu (nowa wersja) sam przeładowuje stronę.
+// Na Vercelu (w internecie) nie ma programu świateł — tam jest tylko panel edycji
+if (/\.vercel\.app$/.test(location.hostname)) location.replace('/panel.html');
 (function () {
   let firstVersion = null, es = null, lastMsg = 0;
   const handlers = [];

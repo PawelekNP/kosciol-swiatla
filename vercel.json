@@ -3,5 +3,10 @@
   "installCommand": "",
   "buildCommand": "",
   "outputDirectory": "public",
-  "rewrites": [{ "source": "/", "destination": "/panel.html" }]
+  "redirects": [
+    { "source": "/", "destination": "/panel.html", "permanent": false },
+    { "source": "/index.html", "destination": "/panel.html", "permanent": false },
+    { "source": "/status.html", "destination": "/panel.html", "permanent": false },
+    { "source": "/tools.html", "destination": "/panel.html", "permanent": false }
+  ]
 }
