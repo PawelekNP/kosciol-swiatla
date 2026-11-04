@@ -22,7 +22,7 @@ class CompanionLink {
 
   wanted() {
     const s = this.getState();
-    const v = { sw_aktywna: String(s.active || 0), sw_master: String(Math.round(s.master)) };
+    const v = { sw_aktywna: String(s.active || 0), sw_master: String(Math.round(s.master)), sw_wydarzenie: s.event || '' };
     for (let i = 1; i <= SLOTS; i++) v['sw_' + i] = s.names[i - 1] || '';
     return v;
   }
@@ -41,7 +41,7 @@ class CompanionLink {
           const res = await fetch(`${base.replace(/\/$/, '')}/api/custom-variable/${name}/value?value=${encodeURIComponent(value)}`,
             { method: 'POST', signal: AbortSignal.timeout(2000) });
           if (res.ok) { this.sent[name] = value; anyOk = true; }
-          else if (res.status === 404) missing.push(name);
+          else if (res.status === 404) { if (name === 'sw_wydarzenie') this.sent[name] = value; else missing.push(name); } // sw_wydarzenie opcjonalna
           else lastErr = 'Companion odpowiedział ' + res.status;
         } catch (e) {
           lastErr = 'Brak połączenia z Companionem (' + base + ')';

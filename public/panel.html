@@ -87,6 +87,7 @@
   </header>
   <nav>
     <button data-tab="scenes" class="active">🎬 Sceny</button>
+    <button data-tab="events">📅 Wydarzenia</button>
     <button data-tab="fixtures">💡 Lampy</button>
     <button data-tab="types">🧩 Typy lamp</button>
   </nav>
@@ -96,12 +97,26 @@
     <section id="tab-scenes">
       <div class="scenes-layout">
         <div>
+          <label class="hint" style="display:block;margin-bottom:6px">Pokaż sceny dla:</label>
+          <select id="sceneFilter" style="width:100%;margin-bottom:10px"></select>
           <div class="scene-list" id="sceneList"></div>
           <button style="margin-top:10px;width:100%" id="newScene">＋ Nowa scena</button>
+          <div class="hint" style="margin-top:8px">Kolejność (▲▼) = numery przycisków. Sceny „wspólne” są dostępne w każdym wydarzeniu, po scenach wydarzenia.</div>
         </div>
         <div id="sceneEditor" class="card">
           <div class="hint">Wybierz scenę z listy albo dodaj nową.</div>
         </div>
+      </div>
+    </section>
+
+    <!-- WYDARZENIA -->
+    <section id="tab-events" class="hidden">
+      <div class="scenes-layout">
+        <div>
+          <div class="scene-list" id="eventList"></div>
+          <button style="margin-top:10px;width:100%" id="newEvent">＋ Nowe wydarzenie</button>
+        </div>
+        <div id="eventEditor" class="card"><div class="hint">Wybierz wydarzenie z listy.</div></div>
       </div>
     </section>
 
@@ -142,7 +157,7 @@
 <script type="module">
 const { createClient } = window.supabase;
 
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -151,7 +166,7 @@ const KINDS = [
 ];
 const KIND_NAME = Object.fromEntries(KINDS);
 
-const S = { types: [], fixtures: [], scenes: [], lastPub: null, sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false };
+const S = { events: [], eventFilter: '', eventId: null, types: [], fixtures: [], scenes: [], lastPub: null, sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false };
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -193,9 +208,10 @@ async function loadAll() {
   S.types = await q(sb.from('fixture_types').select('*').order('created_at'), 'typy');
   S.fixtures = await q(sb.from('fixtures').select('*').order('sort').order('address'), 'lampy');
   S.scenes = await q(sb.from('scenes').select('*').order('sort').order('created_at'), 'sceny');
+  S.events = await q(sb.from('events').select('*').order('sort').order('created_at'), 'wydarzenia');
   const pubs = await q(sb.from('publications').select('id,created_at').order('id', { ascending:false }).limit(1), 'publikacje');
   S.lastPub = pubs[0] || null;
-  renderPubStatus(); renderSceneList(); renderSceneEditor(); renderFixtures(); renderTypeList(); renderTypeEditor();
+  renderPubStatus(); renderSceneFilter(); renderSceneList(); renderSceneEditor(); renderEventList(); renderEventEditor(); renderFixtures(); renderTypeList(); renderTypeEditor();
 }
 
 function markChanged() { S.changedSincePub = true; renderPubStatus(); }
@@ -211,7 +227,7 @@ function renderPubStatus() {
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
-  ['scenes','fixtures','types'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  ['scenes','events','fixtures','types'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
 });
 
 // ---------- publikacja ----------
@@ -222,7 +238,7 @@ $('publishBtn').onclick = async () => {
     types: S.types.map(({ id, name, channels }) => ({ id, name, channels })),
     fixtures: S.fixtures.map(({ id, name, type_id, address, grp, pos_x, pos_y, sort }) => ({ id, name, type_id, address, grp, pos_x, pos_y, sort })),
     scenes: S.scenes.map(({ id, event_id, name, fade_ms, data, sort }) => ({ id, event_id, name, fade_ms, data, sort })),
-    events: []
+    events: S.events.map(({ id, name, color, sort, schedule }) => ({ id, name, color, sort, schedule: schedule || [] }))
   };
   const rows = await q(sb.from('publications').insert({ snapshot }).select('id,created_at'), 'publikacja');
   S.lastPub = rows[0]; S.changedSincePub = false; renderPubStatus();
@@ -234,16 +250,30 @@ $('publishBtn').onclick = async () => {
 // =====================================================================
 //  SCENY
 // =====================================================================
+function sceneFilterId() { return S.eventFilter || null; }
+function visibleScenes() { return S.scenes.filter(sc => (sc.event_id || null) === sceneFilterId()); }
+
+function renderSceneFilter() {
+  const sel = $('sceneFilter');
+  sel.innerHTML = `<option value="">Wspólne (każde wydarzenie)</option>` + S.events.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  sel.value = S.eventFilter;
+  sel.onchange = () => {
+    if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) { sel.value = S.eventFilter; return; }
+    S.eventFilter = sel.value; S.sceneId = null; S.dirtyScene = false; renderSceneList(); renderSceneEditor();
+  };
+}
+
 function renderSceneList() {
   $('sceneList').innerHTML = '';
-  S.scenes.forEach(sc => {
+  const list = visibleScenes();
+  list.forEach(sc => {
     const el = document.createElement('div');
     el.className = 'scene-item' + (sc.id === S.sceneId ? ' active' : '');
     const dots = S.fixtures.slice(0, 6).map(f => {
       const c = Render.previewColor(typeById(f.type_id), sc.data?.[f.id]?.ch);
       return `<span style="background:${rgbCss(c)}"></span>`;
     }).join('');
-    const i = S.scenes.indexOf(sc);
+    const i = list.indexOf(sc);
     el.innerHTML = `<span class="hint">${i + 1}.</span><span>${esc(sc.name)}</span><div class="dots">${dots}</div>
       <span style="display:flex;flex-direction:column;gap:1px"><button class="small" data-mv="-1" style="padding:0 5px;font-size:10px" title="W górę">▲</button><button class="small" data-mv="1" style="padding:0 5px;font-size:10px" title="W dół">▼</button></span>`;
     el.querySelectorAll('[data-mv]').forEach(btn => btn.onclick = (e) => { e.stopPropagation(); moveScene(i, Number(btn.dataset.mv)); });
@@ -253,16 +283,18 @@ function renderSceneList() {
     };
     $('sceneList').appendChild(el);
   });
-  if (!S.scenes.length) $('sceneList').innerHTML = '<div class="hint">Brak scen.</div>';
+  if (!list.length) $('sceneList').innerHTML = '<div class="hint">Brak scen.</div>';
 }
 
 // Kolejność scen = numery przycisków na Stream Decku
 async function moveScene(i, dir) {
+  const list = visibleScenes();
   const j = i + dir;
-  if (j < 0 || j >= S.scenes.length) return;
-  [S.scenes[i], S.scenes[j]] = [S.scenes[j], S.scenes[i]];
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
   const changed = [];
-  S.scenes.forEach((sc, k) => { if (sc.sort !== k) { sc.sort = k; changed.push(sc); } });
+  list.forEach((sc, k) => { if (sc.sort !== k) { sc.sort = k; changed.push(sc); } });
+  S.scenes.sort((a, b) => (a.sort || 0) - (b.sort || 0));
   renderSceneList();
   for (const sc of changed) await q(sb.from('scenes').update({ sort: sc.sort }).eq('id', sc.id), 'kolejność');
   markChanged();
@@ -271,7 +303,7 @@ async function moveScene(i, dir) {
 $('newScene').onclick = async () => {
   const name = prompt('Nazwa nowej sceny:', 'Nowa scena');
   if (!name) return;
-  const rows = await q(sb.from('scenes').insert({ name, fade_ms: 1000, data: {}, sort: S.scenes.length }).select(), 'nowa scena');
+  const rows = await q(sb.from('scenes').insert({ name, fade_ms: 1000, data: {}, sort: visibleScenes().length, event_id: sceneFilterId() }).select(), 'nowa scena');
   S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged();
   renderSceneList(); renderSceneEditor();
 };
@@ -307,6 +339,7 @@ function renderSceneEditor() {
       <button class="danger" id="scDel">🗑</button>
     </div>
     <div class="row" style="margin-top:10px">
+      <label class="hint">Wydarzenie <select id="scEvent"><option value="">Wspólna</option>${S.events.map(e => `<option value="${e.id}" ${e.id === draft.event_id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
       <button class="small" id="allOff">Wszystko na 0</button>
       <span class="hint">Ustaw lampy poniżej. Zmiany zapisz przyciskiem „Zapisz”, a potem „Opublikuj”.</span>
     </div>
@@ -314,9 +347,10 @@ function renderSceneEditor() {
 
   $('scName').oninput = () => { draft.name = $('scName').value; setDirty(); };
   $('scFade').oninput = () => { draft.fade_ms = Math.round(Number($('scFade').value || 0) * 1000); setDirty(); };
+  $('scEvent').onchange = () => { draft.event_id = $('scEvent').value || null; setDirty(); };
   $('scSave').onclick = saveScene;
   $('scDup').onclick = async () => {
-    const rows = await q(sb.from('scenes').insert({ name: draft.name + ' (kopia)', fade_ms: draft.fade_ms, data: draft.data, sort: S.scenes.length }).select(), 'duplikat');
+    const rows = await q(sb.from('scenes').insert({ name: draft.name + ' (kopia)', fade_ms: draft.fade_ms, data: draft.data, sort: visibleScenes().length, event_id: draft.event_id || null }).select(), 'duplikat');
     S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged(); renderSceneList(); renderSceneEditor();
   };
   $('scDel').onclick = async () => {
@@ -332,9 +366,14 @@ function renderSceneEditor() {
 function setDirty() { S.dirtyScene = true; $('scSave').textContent = '💾 Zapisz *'; }
 
 async function saveScene() {
-  const rows = await q(sb.from('scenes').update({ name: draft.name, fade_ms: draft.fade_ms, data: draft.data, updated_at: new Date().toISOString() }).eq('id', draft.id).select(), 'zapis sceny');
+  const moved = (S.scenes.find(s => s.id === draft.id).event_id || null) !== (draft.event_id || null);
+  const upd = { name: draft.name, fade_ms: draft.fade_ms, data: draft.data, event_id: draft.event_id || null, updated_at: new Date().toISOString() };
+  if (moved) upd.sort = S.scenes.filter(s => (s.event_id || null) === (draft.event_id || null)).length;
+  const rows = await q(sb.from('scenes').update(upd).eq('id', draft.id).select(), 'zapis sceny');
   const i = S.scenes.findIndex(s => s.id === draft.id); S.scenes[i] = rows[0];
-  S.dirtyScene = false; $('scSave').textContent = '💾 Zapisz'; markChanged(); renderSceneList();
+  S.dirtyScene = false; $('scSave').textContent = '💾 Zapisz'; markChanged();
+  if (moved) { S.eventFilter = draft.event_id || ''; renderSceneFilter(); }
+  renderSceneList();
   toast('Zapisano scenę');
 }
 
@@ -446,6 +485,90 @@ function guessColor(a, ch) {
   const m = Math.max(...rgb); if (!m) return '#ffffff';
   return hex(...rgb.map(v => v * 255 / m));
 }
+
+// =====================================================================
+//  WYDARZENIA
+// =====================================================================
+const DAYS = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota'];
+
+function renderEventList() {
+  $('eventList').innerHTML = '';
+  S.events.forEach((ev, i) => {
+    const el = document.createElement('div');
+    el.className = 'scene-item' + (ev.id === S.eventId ? ' active' : '');
+    const n = S.scenes.filter(s => s.event_id === ev.id).length;
+    el.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${ev.color || '#888'}"></span><span>${esc(ev.name)}</span><span class="hint" style="margin-left:auto">${n} scen</span>`;
+    el.onclick = () => { S.eventId = ev.id; renderEventList(); renderEventEditor(); };
+    $('eventList').appendChild(el);
+  });
+  if (!S.events.length) $('eventList').innerHTML = '<div class="hint">Brak wydarzeń.</div>';
+}
+
+let evDraft = null;
+function renderEventEditor() {
+  const box = $('eventEditor');
+  const ev = S.events.find(e => e.id === S.eventId);
+  if (!ev) { box.innerHTML = '<div class="hint">Wybierz wydarzenie z listy albo dodaj nowe.<br><br>Wydarzenie to zestaw scen (np. Nabożeństwo, Młodzieżówka). Program w kościele sam przełącza wydarzenie według harmonogramu; na miejscu można je też wybrać ręcznie.</div>'; return; }
+  evDraft = JSON.parse(JSON.stringify(ev)); evDraft.schedule = evDraft.schedule || [];
+  box.innerHTML = `
+    <div class="row">
+      <input type="color" id="evColor" value="${evDraft.color || '#3b82f6'}">
+      <input type="text" id="evName" value="${esc(evDraft.name)}" style="flex:1;font-weight:600">
+      <button class="primary" id="evSave">💾 Zapisz</button>
+      <button class="danger" id="evDel">🗑</button>
+    </div>
+    <h4 style="margin:18px 0 6px">⏱ Harmonogram</h4>
+    <div class="hint" style="margin-bottom:8px">W te dni i godziny program w kościele sam ustawi to wydarzenie (sceny na przyciskach). Puste = tylko ręcznie.</div>
+    <table><thead><tr><th>Dzień</th><th>Od</th><th>Do</th><th></th></tr></thead><tbody id="evRows"></tbody></table>
+    <button style="margin-top:10px" id="evAdd">＋ Dodaj termin</button>
+    <div class="row" style="margin-top:18px"><button id="evScenes">🎬 Pokaż sceny tego wydarzenia</button></div>`;
+  const draw = () => {
+    const tb = $('evRows'); tb.innerHTML = '';
+    evDraft.schedule.forEach((r, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><select>${DAYS.map((d, k) => `<option value="${k}" ${Number(r.day) === k ? 'selected' : ''}>${d}</option>`).join('')}</select></td>
+        <td><input type="time" value="${r.start || ''}" style="background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px"></td>
+        <td><input type="time" value="${r.end || ''}" style="background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px"></td>
+        <td><button class="small danger">✕</button></td>`;
+      const [st, en] = tr.querySelectorAll('input');
+      tr.querySelector('select').onchange = (e) => r.day = Number(e.target.value);
+      st.onchange = () => r.start = st.value; en.onchange = () => r.end = en.value;
+      tr.querySelector('button').onclick = () => { evDraft.schedule.splice(i, 1); draw(); };
+      tb.appendChild(tr);
+    });
+    if (!evDraft.schedule.length) tb.innerHTML = '<tr><td colspan="4" class="hint">Brak terminów — wydarzenie włączane tylko ręcznie.</td></tr>';
+  };
+  draw();
+  $('evName').oninput = () => evDraft.name = $('evName').value;
+  $('evColor').oninput = () => evDraft.color = $('evColor').value;
+  $('evAdd').onclick = () => { evDraft.schedule.push({ day: 0, start: '09:00', end: '13:00' }); draw(); };
+  $('evSave').onclick = async () => {
+    const bad = evDraft.schedule.find(r => !r.start || !r.end);
+    if (bad) return toast('Uzupełnij godziny od–do');
+    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule }).eq('id', ev.id).select(),
+      'zapis wydarzenia (czy uruchomiłeś plik 002_wydarzenia.sql?)');
+    Object.assign(ev, rows[0]); markChanged(); renderEventList(); renderSceneFilter(); toast('Zapisano wydarzenie');
+  };
+  $('evDel').onclick = async () => {
+    const n = S.scenes.filter(s => s.event_id === ev.id).length;
+    if (!confirm('Usunąć wydarzenie „' + ev.name + '”?' + (n ? `\n\nJego ${n} scen(y) NIE zostaną usunięte — staną się wspólne.` : ''))) return;
+    if (n) await q(sb.from('scenes').update({ event_id: null }).eq('event_id', ev.id), 'przenoszenie scen');
+    S.scenes.forEach(s => { if (s.event_id === ev.id) s.event_id = null; });
+    await q(sb.from('events').delete().eq('id', ev.id), 'usuwanie wydarzenia');
+    S.events = S.events.filter(e => e !== ev); S.eventId = null; markChanged();
+    renderEventList(); renderEventEditor(); renderSceneFilter(); renderSceneList();
+  };
+  $('evScenes').onclick = () => {
+    S.eventFilter = ev.id; S.sceneId = null; renderSceneFilter(); renderSceneList(); renderSceneEditor();
+    document.querySelector('nav button[data-tab=scenes]').click();
+  };
+}
+
+$('newEvent').onclick = async () => {
+  const name = prompt('Nazwa wydarzenia (np. Młodzieżówka):', ''); if (!name) return;
+  const rows = await q(sb.from('events').insert({ name, color: '#22c55e', sort: S.events.length + 1 }).select(), 'nowe wydarzenie');
+  S.events.push(rows[0]); S.eventId = rows[0].id; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter();
+};
 
 // =====================================================================
 //  LAMPY

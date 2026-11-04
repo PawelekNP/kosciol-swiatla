@@ -31,6 +31,9 @@
   .swatch { width:46px; height:46px; border-radius:6px; border:1px solid var(--line); }
   .err-text { color:#ff9b94; font-size:13px; margin-top:8px; }
   .scene-btns { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }
+  .chip { background:#181a1f; border:1px solid var(--line); border-radius:20px; padding:6px 14px; font-size:14px; }
+  .chip.active { border-color:var(--accent); background:#1f3a26; color:#7ee08f; }
+  .scene-btn .sub { font-size:11px; font-weight:400; color:var(--dim); margin-top:4px; }
   .scene-btn { background:#181a1f; border:2px solid var(--line); border-radius:10px; padding:14px 12px; text-align:left; font-size:15px; font-weight:600; }
   .scene-btn.active { border-color:var(--accent); background:#1f3a26; }
   .scene-btn .dots { display:flex; gap:4px; margin-top:8px; }
@@ -57,6 +60,7 @@
         <span>Master</span><input type="range" id="master" min="0" max="100" value="100" style="width:160px"><span id="masterV">100%</span>
       </div>
     </div>
+    <div class="row" id="eventChips" style="margin-bottom:12px"></div>
     <div class="scene-btns" id="sceneBtns"><div class="hint">Brak scen — zaloguj komputer do chmury (niżej) i opublikuj sceny w panelu.</div></div>
     <p class="hint" style="margin:12px 0 0">Sceny edytujesz w <a href="panel.html" style="color:#7ee08f">panelu edycji</a> (albo online). Po kliknięciu „Opublikuj” pojawią się tu w ciągu kilkunastu sekund.</p>
   </section>
@@ -86,6 +90,7 @@
         <b>Przycisk sceny nr 1:</b> tekst <code>$(custom:sw_1)</code> · akcja <i>Generic HTTP → GET</i> <code>http://127.0.0.1:3300/api/slot/1</code><br>
         · feedback <i>internal: Variable: Check value</i> → <code>$(custom:sw_aktywna)</code> = <code>1</code> → tło zielone<br>
         <b>Wszystko OFF:</b> <code>http://127.0.0.1:3300/api/off</code> (płynnie: <code>/api/off?fade=2000</code>)<br>
+        <b>Wydarzenie:</b> <code>/api/event/1</code> (1 = pierwsze z listy w panelu), <code>/api/event/auto</code> (wg harmonogramu) · opcjonalna zmienna <code>sw_wydarzenie</code> z nazwą<br>
         <b>Master:</b> <code>/api/master/up</code>, <code>/api/master/down</code>, <code>/api/master/100</code> · tekst <code>Master $(custom:sw_master)%</code>
       </div>
     </details>
@@ -247,15 +252,16 @@ document.getElementById('disconnect').onclick = async () => { await fetch('/api/
 async function loadScenes() {
   try {
     const d = await (await fetch('/api/scenes')).json();
+    renderEvents(d.event);
     const box = document.getElementById('sceneBtns');
-    if (!d.scenes.length) return;
+    if (!d.scenes.length) { box._key = null; box.innerHTML = '<div class="hint">Brak scen dla tego wydarzenia.</div>'; return; }
     const key = JSON.stringify(d.scenes.map(s => [s.id, s.name, s.colors]));
     if (box._key !== key) {
       box._key = key; box.innerHTML = '';
       d.scenes.forEach(sc => {
         const b = document.createElement('button');
         b.className = 'scene-btn'; b.dataset.id = sc.id;
-        b.innerHTML = `<span style="color:var(--dim);font-weight:400">${sc.slot}.</span> ${sc.name.replace(/</g,'&lt;')}<div class="dots">${sc.colors.map(c => `<span style="background:rgb(${c.join(',')})"></span>`).join('')}</div>`;
+        b.innerHTML = `<span style="color:var(--dim);font-weight:400">${sc.slot}.</span> ${sc.name.replace(/</g,'&lt;')}${sc.common ? '<div class="sub">wspólna</div>' : ''}<div class="dots">${sc.colors.map(c => `<span style="background:rgb(${c.join(',')})"></span>`).join('')}</div>`;
         b.onclick = async () => { await fetch('/api/scene', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: sc.id }) }); loadScenes(); };
         box.appendChild(b);
       });
@@ -269,6 +275,30 @@ document.getElementById('master').addEventListener('input', (e) => {
   document.getElementById('masterV').textContent = e.target.value + '%';
   fetch('/api/master', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ value: Number(e.target.value) }) });
 });
+
+// --- wydarzenia
+function renderEvents(ev) {
+  const box = document.getElementById('eventChips');
+  if (!ev) return;
+  const key = JSON.stringify(ev);
+  if (box._key === key) return; box._key = key;
+  const post = (id) => fetch('/api/event', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id }) }).then(loadScenes);
+  box.innerHTML = '<span class="hint">Wydarzenie:</span>';
+  const auto = document.createElement('button');
+  auto.className = 'chip' + (ev.mode === 'auto' ? ' active' : '');
+  auto.textContent = '⏱ Automatycznie' + (ev.mode === 'auto' ? ' — ' + (ev.scheduledEventName || 'teraz nic') : '');
+  auto.onclick = () => post('auto'); box.appendChild(auto);
+  ev.events.forEach(e => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (ev.mode === 'manual' && ev.activeEventId === e.id ? ' active' : '');
+    b.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${e.color || '#888'};margin-right:6px"></span>${e.name.replace(/</g,'&lt;')}`;
+    b.onclick = () => post(e.id); box.appendChild(b);
+  });
+  if (ev.mode === 'manual') {
+    const n = document.createElement('span'); n.className = 'hint';
+    n.textContent = 'wybrane ręcznie (do północy)'; box.appendChild(n);
+  }
+}
 
 // --- chmura
 function showCloud(c) {

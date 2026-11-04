@@ -8,6 +8,7 @@ const { DmxOutput } = require('./dmx');
 const { Player } = require('./player');
 const { Cloud } = require('./cloud');
 const { CompanionLink, SLOTS } = require('./companion');
+const { EventState } = require('./events');
 const Render = require('./public/render.js');
 
 const PORT = 3300;
@@ -39,10 +40,20 @@ const cloud = new Cloud({
 if (cloud.snapshot) player.setSnapshot(cloud.snapshot);
 cloud.start();
 
-// Sceny w kolejności z panelu — to są "sloty" na Stream Decku (1, 2, 3...)
+const events = new EventState();
+
+// Sceny bieżącego wydarzenia (+ wspólne) w kolejności z panelu — to są "sloty" na Stream Decku (1, 2, 3...)
 function orderedScenes() {
-  return [...player.scenes()].sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  return events.scenes(player.snapshot);
 }
+function eventStatus() { return events.status(player.snapshot); }
+
+// log zmiany wydarzenia z harmonogramu
+let lastEventName;
+setInterval(() => {
+  const n = eventStatus().activeEventName;
+  if (n !== lastEventName) { console.log('  Wydarzenie: ' + (n || '(brak — tylko sceny wspólne)')); lastEventName = n; }
+}, 5000);
 function activeSlot() {
   const i = orderedScenes().findIndex(s => s.id === player.activeSceneId);
   return i < 0 ? 0 : i + 1;
@@ -51,7 +62,7 @@ function activeSlot() {
 if (config.companionUrl === undefined) config.companionUrl = 'http://127.0.0.1:8000';
 const companion = new CompanionLink({
   getUrl: () => config.companionUrl || null,
-  getState: () => ({ names: orderedScenes().slice(0, SLOTS).map(s => s.name), active: activeSlot(), master: player.master })
+  getState: () => ({ names: orderedScenes().slice(0, SLOTS).map(s => s.name), active: activeSlot(), master: player.master, event: eventStatus().activeEventName || '' })
 });
 
 function scenesForUi() {
@@ -62,7 +73,7 @@ function scenesForUi() {
       const t = Render.typeOf(snap, f);
       return Render.previewColor(t, chans.slice(f.address - 1, f.address - 1 + t.channels.length));
     });
-    return { id: sc.id, name: sc.name, fade_ms: sc.fade_ms, colors, slot: i + 1 };
+    return { id: sc.id, name: sc.name, fade_ms: sc.fade_ms, colors, slot: i + 1, common: !sc.event_id };
   });
 }
 
@@ -87,6 +98,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ...dmx.status(), version: VERSION, player: player.status(),
         companion: { url: config.companionUrl, ...companion.status },
+        event: eventStatus(),
         cloud: { ...cloud.status, email: cloud.email || null, configured: cloud.configured() }
       });
     }
@@ -132,6 +144,21 @@ const server = http.createServer(async (req, res) => {
       player.setMaster(v);
       return sendJson(res, 200, player.status());
     }
+    if ((m = url.pathname.match(/^\/api\/event\/(auto|none|\d+)$/))) {
+      if (m[1] === 'auto') events.setAuto();
+      else if (m[1] === 'none') events.setManual(null);
+      else {
+        const ev = events.events(player.snapshot)[Number(m[1]) - 1];
+        if (!ev) return sendJson(res, 404, { error: 'Brak wydarzenia nr ' + m[1] });
+        events.setManual(ev.id);
+      }
+      return sendJson(res, 200, eventStatus());
+    }
+    if (url.pathname === '/api/event' && req.method === 'POST') {
+      const { id } = await readBody(req);
+      if (id === 'auto') events.setAuto(); else events.setManual(id || null);
+      return sendJson(res, 200, eventStatus());
+    }
     if (url.pathname === '/api/companion' && req.method === 'GET') {
       return sendJson(res, 200, { url: config.companionUrl, ...companion.status });
     }
@@ -143,7 +170,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/scenes' && req.method === 'GET') {
-      return sendJson(res, 200, { scenes: scenesForUi(), ...player.status() });
+      return sendJson(res, 200, { scenes: scenesForUi(), ...player.status(), event: eventStatus() });
     }
     if (url.pathname === '/api/scene' && req.method === 'POST') {
       const { id } = await readBody(req);
