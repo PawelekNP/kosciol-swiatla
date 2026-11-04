@@ -85,6 +85,7 @@ class DmxOutput {
     }
 
     this.portPath = path;
+    this.failCount = 0;
     this.running = true;
     this._loop();
     return true;
@@ -115,7 +116,9 @@ class DmxOutput {
         if (this.device) await this.device.sendFrame(buf);
         else await this._sendCom(buf);
         this._frames++;
+        if (this.failCount) { this.failCount = 0; this.lastError = null; }
       } catch (e) {
+        this.failCount = (this.failCount || 0) + 1;
         this.lastError = 'Błąd wysyłania: ' + e.message;
         await sleep(500);
       }
@@ -134,6 +137,7 @@ class DmxOutput {
       mode: this.device ? 'FTDI' : (this.port ? 'COM' : null),
       fps: this.fps,
       frameMs: this.frameMs,
+      failCount: this.failCount || 0,
       error: this.lastError,
       ftdiDriver: ftdi.available() ? 'ok' : ftdi.loadError()
     };

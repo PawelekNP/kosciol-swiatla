@@ -13,7 +13,8 @@ const Render = require('./public/render.js');
 
 const PORT = 3300;
 const VERSION = require('./package.json').version;
-const CONFIG_FILE = path.join(__dirname, 'config.json');
+const { DATA_DIR, dataFile } = require('./datadir');
+const CONFIG_FILE = dataFile('config.json');
 
 function loadConfig() {
   try { return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); }
@@ -108,12 +109,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/connect' && req.method === 'POST') {
       const { path: p } = await readBody(req);
       const ok = await dmx.connect(p);
-      if (ok) { config.serialPort = p; saveConfig(config); }
+      if (ok) { config.serialPort = p; config.manualDisconnect = false; saveConfig(config); }
       return sendJson(res, ok ? 200 : 500, dmx.status());
     }
     if (url.pathname === '/api/disconnect' && req.method === 'POST') {
       await dmx.disconnect();
-      config.serialPort = null; saveConfig(config);
+      config.serialPort = null; config.manualDisconnect = true; saveConfig(config);
       return sendJson(res, 200, dmx.status());
     }
     if (url.pathname === '/api/channels' && req.method === 'GET') {
@@ -209,15 +210,35 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Automatyczne łączenie z interfejsem: przy starcie i po odłączeniu/podłączeniu USB.
+// Najpierw zapamiętany interfejs, a jeśli go nie ma — pierwszy FTDI (zalecany).
+let autoBusy = false;
+async function autoConnect(verbose) {
+  if (autoBusy || dmx.status().connected || config.manualDisconnect) return;
+  autoBusy = true;
+  try {
+    const ports = await DmxOutput.listPorts();
+    const saved = config.serialPort && ports.find(p => p.path === config.serialPort);
+    const pick = saved || ports.find(p => p.recommended);
+    if (!pick) { if (verbose) console.log('  Nie widzę interfejsu USB — podłącz go, połączę się sam.'); return; }
+    const ok = await dmx.connect(pick.path);
+    if (ok) { config.serialPort = pick.path; saveConfig(config); console.log('  Połączono z interfejsem: ' + pick.label); }
+    else if (verbose) console.log('  Nie udało się połączyć z interfejsem: ' + dmx.lastError);
+  } finally { autoBusy = false; }
+}
+// jeśli połączenie padnie (np. wyjęty kabel), dmx zgłosi błąd — rozłącz i próbuj ponownie
+setInterval(async () => {
+  const st = dmx.status();
+  if (st.connected && st.failCount >= 3) { console.log('  Utracono interfejs: ' + st.error); await dmx.disconnect(); }
+  autoConnect(false);
+}, 5000);
+
 server.listen(PORT, '0.0.0.0', async () => {
   console.log('');
   console.log('  Światła kościół — wersja ' + VERSION);
   console.log('  Otwórz w przeglądarce:  http://localhost:' + PORT);
+  console.log('  Ustawienia zapisane w:  ' + DATA_DIR);
   console.log('  (Ctrl+C zamyka program)');
   console.log('');
-  if (config.serialPort) {
-    const ok = await dmx.connect(config.serialPort);
-    console.log(ok ? '  Połączono z interfejsem: ' + config.serialPort
-                   : '  Nie udało się połączyć z ' + config.serialPort + ': ' + dmx.lastError);
-  }
+  await autoConnect(true);
 });

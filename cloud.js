@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SNAPSHOT_FILE = path.join(__dirname, 'snapshot.json');
+const SNAPSHOT_FILE = require('./datadir').dataFile('snapshot.json');
 const CHECK_EVERY_MS = 15000;
 
 class Cloud {
