@@ -16,6 +16,9 @@ class Player {
     this.master = 100;                        // %
     this.manual = new Map();                  // kanał -> wartość (tester / ręczne)
     this.activeSceneId = null;
+    this.fxScene = null;       // scena, której efekty są teraz grane
+    this.fxFadingOut = false;
+    this.out = new Array(512).fill(0);
     setInterval(() => this._tick(), TICK_MS);
   }
 
@@ -25,7 +28,7 @@ class Player {
     // jeśli aktywna scena nadal istnieje — odśwież ją (np. po zmianie w panelu)
     if (this.activeSceneId) {
       const sc = this._scene(this.activeSceneId);
-      if (sc) this._fadeTo(Render.sceneToChannels(snap, sc), 500);
+      if (sc) { this.fxScene = sc; this._fadeTo(Render.sceneToChannels(snap, sc), 500); }
       else this.activeSceneId = null;
     }
   }
@@ -38,6 +41,7 @@ class Player {
     if (!sc) return false;
     this.manual.clear();
     this.activeSceneId = id;
+    this.fxScene = sc; this.fxFadingOut = false;
     const fade = fadeOverrideMs !== undefined ? fadeOverrideMs : (sc.fade_ms || 0);
     this._fadeTo(Render.sceneToChannels(this.snapshot, sc), fade);
     return true;
@@ -46,6 +50,7 @@ class Player {
   blackout(fadeMs = 0) {
     this.manual.clear();
     this.activeSceneId = null;
+    this.fxFadingOut = true;
     this._fadeTo(new Array(512).fill(0), fadeMs);
   }
 
@@ -65,9 +70,16 @@ class Player {
   _tick() {
     const t = this.fadeMs ? Math.min(1, (Date.now() - this.fadeStart) / this.fadeMs) : 1;
     const k = this.master / 100;
+    for (let i = 0; i < 512; i++) this.current[i] = this.from[i] + (this.target[i] - this.from[i]) * t;
+    const out = this.out;
+    for (let i = 0; i < 512; i++) out[i] = this.current[i];
+    if (this.fxScene && this.snapshot && Render.hasEffects(this.fxScene)) {
+      const w = this.fxFadingOut ? 1 - t : t;
+      if (w > 0) Render.applyEffects(this.snapshot, this.fxScene, out, Date.now(), w);
+      else if (this.fxFadingOut) this.fxScene = null;
+    }
     for (let i = 0; i < 512; i++) {
-      this.current[i] = this.from[i] + (this.target[i] - this.from[i]) * t;
-      let v = this.current[i];
+      let v = out[i];
       if (this.mask[i]) v *= k;
       if (this.manual.has(i + 1)) v = this.manual.get(i + 1);
       this.dmx.setChannel(i + 1, v);

@@ -157,7 +157,7 @@
 <script type="module">
 const { createClient } = window.supabase;
 
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -377,9 +377,28 @@ async function saveScene() {
   toast('Zapisano scenę');
 }
 
+let animOn = false;
+function startAnim() {
+  if (animOn) return; animOn = true;
+  const loop = (now) => {
+    const grid = $('fxGrid');
+    if (!draft || !grid || !Render.hasEffects(draft)) {
+      animOn = false;
+      if (grid) grid.querySelectorAll('.fx').forEach(c => { if (c._draw) c._draw((draft.data[c._fixture.id] || {}).ch || []); });
+      return;
+    }
+    const snap = { types: S.types, fixtures: S.fixtures };
+    const out = Render.applyEffects(snap, draft, Render.sceneToChannels(snap, draft), now);
+    grid.querySelectorAll('.fx').forEach(c => { if (c._draw) c._draw(out.slice(c._fixture.address - 1, c._fixture.address - 1 + c._n)); });
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
 function renderFixtureCards() {
   const grid = $('fxGrid'); grid.innerHTML = '';
   S.fixtures.forEach(f => grid.appendChild(fixtureCard(f)));
+  startAnim();
   if (!S.fixtures.length) grid.innerHTML = '<div class="hint">Najpierw dodaj lampy w zakładce „Lampy”.</div>';
 }
 
@@ -405,6 +424,15 @@ function fixtureCard(f) {
         ${a.segs.length > 1 ? `<label class="hint"><input type="checkbox" data-k="perSeg"> każdy segment osobno</label>` : ''}
       </div>
       <div class="seg-pickers ${ui.perSeg ? '' : 'hidden'}"></div>` : ''}
+    <div class="row"><span style="font-size:13px;width:80px">Efekt</span>
+      <select data-k="fx"><option value="">— brak —</option>${Object.entries(Render.EFFECTS).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
+    <div class="fxopts" style="display:grid;gap:6px">
+      <div class="ctrl"><span title="Czas jednego przebiegu efektu — mniej = szybciej">Cykl</span><input type="range" min="0.5" max="20" step="0.5" data-k="period"><span class="v"></span></div>
+      <div class="ctrl"><span>Siła</span><input type="range" min="10" max="100" step="5" data-k="depth"><span class="v"></span></div>
+      <div class="row fx-c2"><span style="font-size:13px;width:80px">2. kolor</span><input type="color" data-k="c2"></div>
+      <div class="row"><label class="hint"><input type="checkbox" data-k="across"> przez wszystkie lampy</label>
+        <label class="hint"><input type="checkbox" data-k="reverse"> w drugą stronę</label></div>
+    </div>
     ${a.others.length ? `<details><summary>Inne kanały (${a.others.length})</summary><div class="others" style="display:grid;gap:6px;margin-top:8px"></div></details>` : ''}`;
 
   const bright = el.querySelector('[data-k=bright]'), brightV = bright.nextElementSibling;
@@ -425,11 +453,9 @@ function fixtureCard(f) {
     if (a.dimmer >= 0) entry.ch[a.dimmer] = Math.round(255 * k);
     updatePreview(); setDirty();
   };
-  const updatePreview = () => {
-    el.querySelector('.swatch').style.background = rgbCss(Render.previewColor(type, entry.ch));
-    const segBox = el.querySelector('.segs');
-    if (segBox) segBox.innerHTML = a.segs.map(s => `<div style="background:${rgbCss(segRgb(entry.ch, s, a.dimmer >= 0 ? entry.ch[a.dimmer] / 2.55 : 100))}"></div>`).join('');
-  };
+  const segBoxInit = el.querySelector('.segs');
+  if (segBoxInit) segBoxInit.innerHTML = a.segs.map(() => '<div></div>').join('');
+  const updatePreview = () => { if (el._draw) el._draw(entry.ch); };
 
   bright.oninput = () => { ui.bright = Number(bright.value); brightV.textContent = ui.bright + '%'; apply(); };
   if (a.hasColor) {
@@ -457,6 +483,50 @@ function fixtureCard(f) {
     }
     drawSegPickers();
   }
+  // ---- efekt ----
+  const fxSel = el.querySelector('[data-k=fx]'), fxBox = el.querySelector('.fxopts');
+  const per = el.querySelector('[data-k=period]'), dep = el.querySelector('[data-k=depth]'), c2 = el.querySelector('[data-k=c2]');
+  const acr = el.querySelector('[data-k=across]'), rev = el.querySelector('[data-k=reverse]');
+  const syncFx = () => {
+    const fx = entry.fx;
+    fxSel.value = fx ? fx.type : '';
+    fxBox.style.display = fx ? 'grid' : 'none';
+    if (!fx) return;
+    per.value = fx.period; per.nextElementSibling.textContent = fx.period + ' s';
+    dep.value = fx.depth; dep.nextElementSibling.textContent = fx.depth + '%';
+    c2.value = fx.c2hex || '#0000ff';
+    el.querySelector('.fx-c2').style.display = fx.type === 'colorwave' ? 'flex' : 'none';
+    acr.checked = !!fx.across; rev.checked = !!fx.reverse;
+  };
+  const fxC2 = () => {
+    if (!entry.fx) return;
+    const k = a.dimmer >= 0 ? 1 : ui.bright / 100;
+    entry.fx.c2 = fromHex(entry.fx.c2hex || '#0000ff').map(v => Math.round(v * k));
+  };
+  fxSel.onchange = () => {
+    if (!fxSel.value) delete entry.fx;
+    else entry.fx = Object.assign({ period: 4, depth: 70, c2hex: '#8000ff', across: false, reverse: false }, entry.fx || {}, { type: fxSel.value });
+    fxC2(); syncFx(); setDirty(); startAnim();
+  };
+  per.oninput = () => { entry.fx.period = Number(per.value); syncFx(); setDirty(); };
+  dep.oninput = () => { entry.fx.depth = Number(dep.value); syncFx(); setDirty(); };
+  c2.oninput = () => { entry.fx.c2hex = c2.value; fxC2(); setDirty(); };
+  acr.onchange = () => { entry.fx.across = acr.checked; setDirty(); };
+  rev.onchange = () => { entry.fx.reverse = rev.checked; setDirty(); };
+  bright.addEventListener('input', fxC2);
+  syncFx();
+
+  // rysowanie podglądu z gotowych wartości kanałów (używane też przez animację)
+  el._draw = (ch) => {
+    el.querySelector('.swatch').style.background = rgbCss(Render.previewColor(type, ch));
+    const segBox = el.querySelector('.segs');
+    if (segBox) {
+      const dk = a.dimmer >= 0 ? (ch[a.dimmer] || 0) / 255 : 1;
+      [...segBox.children].forEach((d, i) => { const s = a.segs[i]; d.style.background = rgbCss([ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0].map(v => Math.round(v * dk))); });
+    }
+  };
+  el._fixture = f; el._n = n;
+
   const othersBox = el.querySelector('.others');
   if (othersBox) a.others.forEach(i => {
     const c = type.channels[i];
