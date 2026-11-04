@@ -94,6 +94,18 @@ const companion = new CompanionLink({
   getState: () => ({ names: orderedScenes().slice(0, SLOTS).map(s => s.name), active: activeSlot(), master: player.master, event: eventStatus().activeEventName || '' })
 });
 
+// Wszystkie sceny ze wszystkich wydarzeń (dla modułu Companiona — wybór po nazwie)
+function allScenesList() {
+  const snap = player.snapshot || {};
+  const evs = [...(snap.events || [])].sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const out = [];
+  const add = (ev) => [...(snap.scenes || [])].filter(s => (s.event_id || null) === (ev ? ev.id : null))
+    .sort((a, b) => (a.sort || 0) - (b.sort || 0))
+    .forEach(s => out.push({ id: s.id, name: s.name, eventId: ev ? ev.id : null, eventName: ev ? ev.name : 'Wspólne', eventColor: ev ? ev.color : null }));
+  evs.forEach(add); add(null);
+  return out;
+}
+
 function scenesForUi() {
   const snap = player.snapshot || {};
   return orderedScenes().map((sc, i) => {
@@ -126,6 +138,7 @@ function fullState() {
     dmx: dmx.status(),
     player: player.status(),
     scenes: scenesForUi(),
+    allScenes: allScenesList(),
     event: eventStatus(),
     cloud: { ...cloud.status, email: cloud.email || null, configured: cloud.configured() },
     companion: { url: config.companionUrl, ...companion.status, module: [...streamClients].some(r => r._companion) },

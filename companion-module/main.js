@@ -124,7 +124,7 @@ class SwiatlaInstance extends InstanceBase {
 		if (first) this.log('info', 'Połączono z programem świateł ' + st.version)
 		this.updateStatus(InstanceStatus.Ok, st.dmx && !st.dmx.connected ? 'Program działa, ale lampy (USB) są odłączone' : undefined)
 		// definicje (listy scen/wydarzeń) zmieniają się rzadko — odśwież tylko gdy trzeba
-		const key = JSON.stringify([st.scenes.map((s) => [s.id, s.name]), st.event.events])
+		const key = JSON.stringify([st.scenes.map((s) => [s.id, s.name]), (st.allScenes || []).map((s) => [s.id, s.name, s.eventId]), st.event.events])
 		if (key !== this.defsKey) {
 			this.defsKey = key
 			this.updateDefinitions()
@@ -135,6 +135,9 @@ class SwiatlaInstance extends InstanceBase {
 
 	scenes() {
 		return (this.state && this.state.scenes) || []
+	}
+	allScenes() {
+		return (this.state && this.state.allScenes) || []
 	}
 	events() {
 		return (this.state && this.state.event && this.state.event.events) || []
@@ -174,7 +177,12 @@ class SwiatlaInstance extends InstanceBase {
 	updateDefinitions() {
 		const scenes = this.scenes()
 		const events = this.events()
-		const sceneChoices = scenes.length ? scenes.map((s) => ({ id: s.id, label: `${s.slot}. ${s.name}` })) : [{ id: '', label: '(brak scen)' }]
+		const all = this.allScenes()
+		const sceneChoices = all.length
+			? all.map((s) => ({ id: s.id, label: `${s.eventName} › ${s.name}` }))
+			: scenes.length
+				? scenes.map((s) => ({ id: s.id, label: `${s.slot}. ${s.name}` }))
+				: [{ id: '', label: '(brak scen)' }]
 		const eventChoices = [{ id: 'auto', label: 'Automatycznie (harmonogram)' }, ...events.map((e) => ({ id: e.id, label: e.name }))]
 
 		// zmienne
@@ -193,7 +201,7 @@ class SwiatlaInstance extends InstanceBase {
 		// akcje
 		this.setActionDefinitions({
 			scene_slot: {
-				name: 'Scena: włącz nr',
+				name: 'Scena: włącz nr (zmienia się z wydarzeniem)',
 				description: 'Numer sceny w bieżącym wydarzeniu (jak na liście w panelu)',
 				options: [{ type: 'number', id: 'slot', label: 'Numer sceny', default: 1, min: 1, max: MAX_SLOTS }],
 				callback: async (a) => {
@@ -201,7 +209,7 @@ class SwiatlaInstance extends InstanceBase {
 				},
 			},
 			scene_pick: {
-				name: 'Scena: włącz wybraną',
+				name: 'Scena: włącz po nazwie',
 				options: [{ type: 'dropdown', id: 'scene', label: 'Scena', choices: sceneChoices, default: sceneChoices[0].id }],
 				callback: async (a) => {
 					if (a.options.scene) await this.call('/api/scene', { id: a.options.scene })
@@ -261,7 +269,7 @@ class SwiatlaInstance extends InstanceBase {
 			},
 			scene_on_pick: {
 				type: 'boolean',
-				name: 'Scena: świeci (wybrana)',
+				name: 'Scena: świeci (po nazwie)',
 				defaultStyle: { bgcolor: C.green, color: C.white },
 				options: [{ type: 'dropdown', id: 'scene', label: 'Scena', choices: sceneChoices, default: sceneChoices[0].id }],
 				callback: (f) => !!st() && st().player.activeSceneId === f.options.scene,
@@ -293,7 +301,7 @@ class SwiatlaInstance extends InstanceBase {
 		for (let i = 1; i <= 12; i++) {
 			presets['scene_' + i] = {
 				type: 'button',
-				category: 'Sceny',
+				category: 'Sceny wg numeru (zmieniają się z wydarzeniem)',
 				name: `Scena ${i}`,
 				style: { text: `$(${L}:scene_${i})`, size: 'auto', color: C.white, bgcolor: C.dark },
 				previewStyle: { text: `Scena ${i}`, size: 'auto', color: C.white, bgcolor: C.dark },
@@ -301,6 +309,16 @@ class SwiatlaInstance extends InstanceBase {
 				feedbacks: [{ feedbackId: 'scene_on', options: { slot: i }, style: { bgcolor: C.green, color: C.white } }],
 			}
 		}
+		all.forEach((sc, i) => {
+			presets['named_' + i] = {
+				type: 'button',
+				category: 'Sceny: ' + sc.eventName,
+				name: sc.name,
+				style: { text: sc.name, size: 'auto', color: C.white, bgcolor: sc.eventColor ? dim(sc.eventColor) : C.dark },
+				steps: [{ down: [{ actionId: 'scene_pick', options: { scene: sc.id } }], up: [] }],
+				feedbacks: [{ feedbackId: 'scene_on_pick', options: { scene: sc.id }, style: { bgcolor: C.green, color: C.white } }],
+			}
+		})
 		presets.off = {
 			type: 'button',
 			category: 'Sterowanie',
