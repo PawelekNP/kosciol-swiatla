@@ -142,7 +142,7 @@
 <script type="module">
 const { createClient } = window.supabase;
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -243,7 +243,10 @@ function renderSceneList() {
       const c = Render.previewColor(typeById(f.type_id), sc.data?.[f.id]?.ch);
       return `<span style="background:${rgbCss(c)}"></span>`;
     }).join('');
-    el.innerHTML = `<span>${esc(sc.name)}</span><div class="dots">${dots}</div>`;
+    const i = S.scenes.indexOf(sc);
+    el.innerHTML = `<span class="hint">${i + 1}.</span><span>${esc(sc.name)}</span><div class="dots">${dots}</div>
+      <span style="display:flex;flex-direction:column;gap:1px"><button class="small" data-mv="-1" style="padding:0 5px;font-size:10px" title="W górę">▲</button><button class="small" data-mv="1" style="padding:0 5px;font-size:10px" title="W dół">▼</button></span>`;
+    el.querySelectorAll('[data-mv]').forEach(btn => btn.onclick = (e) => { e.stopPropagation(); moveScene(i, Number(btn.dataset.mv)); });
     el.onclick = () => {
       if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
       S.sceneId = sc.id; S.dirtyScene = false; renderSceneList(); renderSceneEditor();
@@ -251,6 +254,18 @@ function renderSceneList() {
     $('sceneList').appendChild(el);
   });
   if (!S.scenes.length) $('sceneList').innerHTML = '<div class="hint">Brak scen.</div>';
+}
+
+// Kolejność scen = numery przycisków na Stream Decku
+async function moveScene(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= S.scenes.length) return;
+  [S.scenes[i], S.scenes[j]] = [S.scenes[j], S.scenes[i]];
+  const changed = [];
+  S.scenes.forEach((sc, k) => { if (sc.sort !== k) { sc.sort = k; changed.push(sc); } });
+  renderSceneList();
+  for (const sc of changed) await q(sb.from('scenes').update({ sort: sc.sort }).eq('id', sc.id), 'kolejność');
+  markChanged();
 }
 
 $('newScene').onclick = async () => {

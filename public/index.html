@@ -72,6 +72,25 @@
     </div>
   </section>
 
+  <section>
+    <h2>🎛 Companion / Stream Deck</h2>
+    <p class="hint" id="compInfo">…</p>
+    <div class="row">
+      <input type="text" id="compUrl" placeholder="http://127.0.0.1:8000" style="width:260px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
+      <button id="compSave">Zapisz adres</button>
+    </div>
+    <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Jak ustawić przyciski w Companionie (ściąga)</summary>
+      <div class="hint" style="line-height:1.7;margin-top:8px">
+        <b>Zmienne własne</b> (Companion → Variables → Custom Variables), utwórz raz:<br>
+        <code>sw_1</code> … <code>sw_10</code> (nazwy scen), <code>sw_aktywna</code> (numer aktywnej sceny), <code>sw_master</code><br>
+        <b>Przycisk sceny nr 1:</b> tekst <code>$(custom:sw_1)</code> · akcja <i>Generic HTTP → GET</i> <code>http://127.0.0.1:3300/api/slot/1</code><br>
+        · feedback <i>internal: Variable: Check value</i> → <code>$(custom:sw_aktywna)</code> = <code>1</code> → tło zielone<br>
+        <b>Wszystko OFF:</b> <code>http://127.0.0.1:3300/api/off</code> (płynnie: <code>/api/off?fade=2000</code>)<br>
+        <b>Master:</b> <code>/api/master/up</code>, <code>/api/master/down</code>, <code>/api/master/100</code> · tekst <code>Master $(custom:sw_master)%</code>
+      </div>
+    </details>
+  </section>
+
   <details class="tools">
   <summary>🛠 Narzędzia techniczne (połączenie USB, test kanałów)</summary>
   <section>
@@ -236,7 +255,7 @@ async function loadScenes() {
       d.scenes.forEach(sc => {
         const b = document.createElement('button');
         b.className = 'scene-btn'; b.dataset.id = sc.id;
-        b.innerHTML = `${sc.name.replace(/</g,'&lt;')}<div class="dots">${sc.colors.map(c => `<span style="background:rgb(${c.join(',')})"></span>`).join('')}</div>`;
+        b.innerHTML = `<span style="color:var(--dim);font-weight:400">${sc.slot}.</span> ${sc.name.replace(/</g,'&lt;')}<div class="dots">${sc.colors.map(c => `<span style="background:rgb(${c.join(',')})"></span>`).join('')}</div>`;
         b.onclick = async () => { await fetch('/api/scene', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: sc.id }) }); loadScenes(); };
         box.appendChild(b);
       });
@@ -269,6 +288,22 @@ document.getElementById('cLoginBtn').onclick = async () => {
 document.getElementById('cCheck').onclick = async () => { await fetch('/api/cloud/check', { method:'POST' }); updateStatus(); loadScenes(); };
 setInterval(loadScenes, 2000);
 
+// --- companion
+function showCompanion(c) {
+  const el = document.getElementById('compInfo');
+  const inp = document.getElementById('compUrl');
+  if (document.activeElement !== inp && !inp._touched) inp.value = c.url || '';
+  if (!c.url) { el.innerHTML = 'Wyłączone (pusty adres).'; return; }
+  el.innerHTML = c.ok ? '✅ Companion odbiera nazwy scen (' + c.url + ')'
+    : (c.lastError ? '⚠ ' + c.lastError : '… łączę z ' + c.url);
+}
+document.getElementById('compUrl').addEventListener('input', e => e.target._touched = true);
+document.getElementById('compSave').onclick = async () => {
+  const inp = document.getElementById('compUrl'); inp._touched = false;
+  await fetch('/api/companion', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: inp.value }) });
+  updateStatus();
+};
+
 async function updateStatus() {
   try {
     const s = await (await fetch('/api/status')).json();
@@ -278,6 +313,7 @@ async function updateStatus() {
     else { el.className = 'status err'; el.textContent = '● Brak połączenia z interfejsem'; }
     document.getElementById('connError').textContent = s.error || '';
     if (s.cloud) showCloud(s.cloud);
+    if (s.companion) showCompanion(s.companion);
   } catch {
     const el = document.getElementById('status'); el.className = 'status err'; el.textContent = '● Program nie odpowiada';
   }
