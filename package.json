@@ -1,6 +1,6 @@
 {
   "name": "kosciol-swiatla",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Sterowanie światłem w kościele: wyjście DMX przez interfejs USB (Open DMX / FTDI) + strona testowa",
   "main": "server.js",
   "scripts": {
