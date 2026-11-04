@@ -1,40 +1,40 @@
-ŚWIATŁA KOŚCIÓŁ — ETAP 1 (test interfejsu USB)
-================================================
+ŚWIATŁA KOŚCIÓŁ — instrukcja
+============================
 
-Cel: sprawdzić, czy nasz program potrafi sterować lampami przez Wasz interfejs USB.
-QLC+ zostaje nietknięty — w każdej chwili możesz do niego wrócić.
+INSTALACJA (raz, na komputerze w kościele)
+------------------------------------------
+1. Zainstaluj Node.js w wersji LTS: https://nodejs.org (jeśli jeszcze nie ma).
+2. Pobierz program z GitHuba (Code -> Download ZIP) i rozpakuj gdziekolwiek.
+3. ZAMKNIJ QLC+ i czarne okno starej wersji (jeśli jest otwarte).
+4. Kliknij dwa razy INSTALUJ.bat i poczekaj na "Gotowe!".
 
-JEDNORAZOWO (na komputerze w kościele)
---------------------------------------
-1. Zainstaluj Node.js w wersji LTS: https://nodejs.org (zwykły instalator, "Dalej, dalej").
-2. Rozpakuj ten folder np. na Pulpit.
+Po instalacji:
+- program działa w tle (bez czarnego okna) i sam włącza się po starcie Windowsa,
+- sam się podnosi, gdyby się zawiesił,
+- sam łączy się z interfejsem USB,
+- sam się aktualizuje z GitHuba (nie w trakcie wydarzenia),
+- ikonka "Swiatla kosciol" na pulpicie otwiera panel w osobnym oknie.
 
-URUCHOMIENIE
-------------
-1. ZAMKNIJ QLC+ (tylko jeden program naraz może używać interfejsu).
-2. Kliknij dwa razy START.bat.
-   - Za pierwszym razem chwilę się instaluje.
-   - Sama otworzy się strona http://localhost:3300
-3. W punkcie 1 na stronie wybierz pozycję z gwiazdką (FTDI — zalecane) i kliknij "Połącz".
-   - U góry powinno pojawić się zielone "Połączono ... ~30 kl/s".
-4. W punkcie 2 przesuń suwak PC 1 — lampa powinna się rozjaśnić.
-5. W punkcie 3 ustaw kolor i jasność paneli.
-6. W punkcie 4 możesz sprawdzić każdy kanał osobno.
+Pobrany folder z ZIP-a możesz potem usunąć — program jest skopiowany do
+%LOCALAPPDATA%\SwiatlaKosciol\app
 
-Żeby wrócić do QLC+: zamknij czarne okno programu, potem uruchom QLC+.
+WRÓCIĆ DO QLC+
+--------------
+Panel -> sekcja "Program" -> "Zatrzymaj program". Potem uruchom QLC+.
+Żeby wrócić: zamknij QLC+ i kliknij ikonkę "Swiatla kosciol" na pulpicie.
 
-JEŚLI NIE MA PORTU "FTDI" NA LIŚCIE
------------------------------------
-Interfejs musi być widoczny w Windowsie jako port COM:
-1. Prawym na Start -> Menedżer urządzeń.
-2. Szukaj "Porty (COM i LPT)" -> "USB Serial Port (COMx)".
-3. Jeśli go nie ma: rozwiń "Kontrolery uniwersalnej magistrali szeregowej USB",
-   kliknij dwa razy "USB Serial Converter" -> zakładka "Zaawansowane" ->
-   zaznacz "Załaduj VCP" (Load VCP) -> OK -> odłącz i podłącz interfejs.
-Zrób zrzut ekranu Menedżera urządzeń i wyślij — pomogę.
+GDZIE CO JEST
+-------------
+- Ustawienia i kopia scen:  %APPDATA%\SwiatlaKosciol
+- Dziennik (log) programu:   %APPDATA%\SwiatlaKosciol\log.txt
+- Panel lokalny:             http://localhost:3300  (z innego urządzenia: http://<IP>:3300)
+- Panel edycji online:       adres z Vercela
 
-CO MI ODESŁAĆ PO TEŚCIE
------------------------
-- Czy PC-ty reagują na suwaki 1-4?
-- Czy panele świecą i czy kolor się zgadza (np. czerwony = czerwony)?
-- Jeśli coś nie działa: zrzut strony i czarnego okna programu.
+ODINSTALOWANIE
+--------------
+ODINSTALUJ.bat — wyłącza program i autostart (ustawienia zostają).
+
+JEŚLI NIE MA INTERFEJSU USB
+---------------------------
+Sprawdź kabel. Program łączy się sam w ciągu kilku sekund od podłączenia.
+Jeśli nic: panel -> "Narzędzia techniczne" -> wybierz interfejs ręcznie.

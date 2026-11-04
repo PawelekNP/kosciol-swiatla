@@ -9,6 +9,7 @@ const { Player } = require('./player');
 const { Cloud } = require('./cloud');
 const { CompanionLink, SLOTS } = require('./companion');
 const { EventState } = require('./events');
+const { Updater } = require('./update');
 const Render = require('./public/render.js');
 
 const PORT = 3300;
@@ -36,12 +37,38 @@ const pubCfg = (() => {
 const cloud = new Cloud({
   url: process.env.SUPABASE_URL || pubCfg.url, key: pubCfg.key,
   email: config.cloudEmail, password: config.cloudPassword,
-  onSnapshot: (snap) => player.setSnapshot(snap)
+  onSnapshot: (snap) => receiveSnapshot(snap)
 });
+
+// ---- Blokada w trakcie wydarzenia: nowe sceny czekają do końca wydarzenia ----
+let pendingSnapshot = null;
+function eventRunning() { return !!events.active(player.snapshot); }
+function receiveSnapshot(snap) {
+  if (config.lockDuringEvent !== false && player.snapshot && eventRunning()) {
+    pendingSnapshot = snap;
+    console.log('  Nowe sceny czekają do końca wydarzenia (blokada).');
+  } else { pendingSnapshot = null; player.setSnapshot(snap); }
+}
+setInterval(() => {
+  if (pendingSnapshot && !eventRunning()) { console.log('  Wydarzenie zakończone — wczytuję oczekujące sceny.'); player.setSnapshot(pendingSnapshot); pendingSnapshot = null; }
+}, 5000);
 if (cloud.snapshot) player.setSnapshot(cloud.snapshot);
 cloud.start();
 
 const events = new EventState();
+
+const updater = new Updater({
+  currentVersion: VERSION,
+  getToken: () => config.githubToken || null,
+  canUpdateNow: () => !eventRunning(),
+  log: (l) => console.log(l)
+});
+async function autoUpdate() {
+  if (config.autoUpdate === false) return;
+  if (await updater.checkAndInstall(false)) setTimeout(() => process.exit(42), 500);
+}
+setTimeout(autoUpdate, 60 * 1000);
+setInterval(autoUpdate, 30 * 60 * 1000);
 
 // Sceny bieżącego wydarzenia (+ wspólne) w kolejności z panelu — to są "sloty" na Stream Decku (1, 2, 3...)
 function orderedScenes() {
@@ -100,6 +127,9 @@ const server = http.createServer(async (req, res) => {
         ...dmx.status(), version: VERSION, player: player.status(),
         companion: { url: config.companionUrl, ...companion.status },
         event: eventStatus(),
+        pending: pendingSnapshot ? { publishedAt: pendingSnapshot.published_at, id: pendingSnapshot._publicationId } : null,
+        lockDuringEvent: config.lockDuringEvent !== false,
+        update: updater.status,
         cloud: { ...cloud.status, email: cloud.email || null, configured: cloud.configured() }
       });
     }
@@ -159,6 +189,34 @@ const server = http.createServer(async (req, res) => {
       const { id } = await readBody(req);
       if (id === 'auto') events.setAuto(); else events.setManual(id || null);
       return sendJson(res, 200, eventStatus());
+    }
+    if (url.pathname === '/api/pending/apply' && req.method === 'POST') {
+      if (pendingSnapshot) { player.setSnapshot(pendingSnapshot); pendingSnapshot = null; }
+      return sendJson(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/settings' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (typeof b.lockDuringEvent === 'boolean') config.lockDuringEvent = b.lockDuringEvent;
+      if (typeof b.githubToken === 'string') config.githubToken = b.githubToken.trim() || undefined;
+      saveConfig(config);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/update' && req.method === 'POST') {
+      const { install } = await readBody(req);
+      if (!install) return sendJson(res, 200, await updater.check());
+      const ok = await updater.checkAndInstall(true);
+      sendJson(res, 200, updater.status);
+      if (ok) setTimeout(() => process.exit(42), 500);
+      return;
+    }
+    if (url.pathname === '/api/shutdown' && req.method === 'POST') {
+      const ip = req.socket.remoteAddress || '';
+      if (!/127\.0\.0\.1|::1/.test(ip)) return sendJson(res, 403, { error: 'Tylko z tego komputera' });
+      sendJson(res, 200, { ok: true });
+      console.log('  Zatrzymano z przeglądarki.');
+      player.blackout(0);
+      setTimeout(() => process.exit(43), 300);
+      return;
     }
     if (url.pathname === '/api/companion' && req.method === 'GET') {
       return sendJson(res, 200, { url: config.companionUrl, ...companion.status });

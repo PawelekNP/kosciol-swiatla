@@ -31,6 +31,7 @@
   .swatch { width:46px; height:46px; border-radius:6px; border:1px solid var(--line); }
   .err-text { color:#ff9b94; font-size:13px; margin-top:8px; }
   .scene-btns { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }
+  .hidden { display:none !important; }
   .chip { background:#181a1f; border:1px solid var(--line); border-radius:20px; padding:6px 14px; font-size:14px; }
   .chip.active { border-color:var(--accent); background:#1f3a26; color:#7ee08f; }
   .scene-btn .sub { font-size:11px; font-weight:400; color:var(--dim); margin-top:4px; }
@@ -60,6 +61,7 @@
         <span>Master</span><input type="range" id="master" min="0" max="100" value="100" style="width:160px"><span id="masterV">100%</span>
       </div>
     </div>
+    <div id="pendingBox" class="hint hidden" style="background:#3a2f12;color:#f0c674;padding:8px 12px;border-radius:8px;margin-bottom:10px"></div>
     <div class="row" id="eventChips" style="margin-bottom:12px"></div>
     <div class="scene-btns" id="sceneBtns"><div class="hint">Brak scen — zaloguj komputer do chmury (niżej) i opublikuj sceny w panelu.</div></div>
     <p class="hint" style="margin:12px 0 0">Sceny edytujesz w <a href="panel.html" style="color:#7ee08f">panelu edycji</a> (albo online). Po kliknięciu „Opublikuj” pojawią się tu w ciągu kilkunastu sekund.</p>
@@ -92,6 +94,25 @@
         <b>Wszystko OFF:</b> <code>http://127.0.0.1:3300/api/off</code> (płynnie: <code>/api/off?fade=2000</code>)<br>
         <b>Wydarzenie:</b> <code>/api/event/1</code> (1 = pierwsze z listy w panelu), <code>/api/event/auto</code> (wg harmonogramu) · opcjonalna zmienna <code>sw_wydarzenie</code> z nazwą<br>
         <b>Master:</b> <code>/api/master/up</code>, <code>/api/master/down</code>, <code>/api/master/100</code> · tekst <code>Master $(custom:sw_master)%</code>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <h2>⚙️ Program</h2>
+    <p class="hint" id="updInfo">…</p>
+    <div class="row">
+      <button id="updCheck">↻ Sprawdź aktualizacje</button>
+      <button id="updInstall" class="hidden">⬇ Zaktualizuj teraz</button>
+      <label class="hint"><input type="checkbox" id="lockChk"> Nie zmieniaj scen w trakcie wydarzenia (nowe sceny wejdą po jego końcu)</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="stopBtn" style="color:#ff9b94">⏻ Zatrzymaj program (np. żeby wrócić do QLC+)</button>
+    </div>
+    <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Token GitHub (tylko jeśli repozytorium jest prywatne)</summary>
+      <div class="row" style="margin-top:8px">
+        <input type="password" id="ghToken" placeholder="github_pat_..." style="width:320px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
+        <button id="ghSave">Zapisz token</button>
       </div>
     </details>
   </section>
@@ -318,6 +339,42 @@ document.getElementById('cLoginBtn').onclick = async () => {
 document.getElementById('cCheck').onclick = async () => { await fetch('/api/cloud/check', { method:'POST' }); updateStatus(); loadScenes(); };
 setInterval(loadScenes, 2000);
 
+// --- program: aktualizacje, blokada, zatrzymanie
+const jpost = (u, b) => fetch(u, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b || {}) });
+function showProgram(s) {
+  const u = s.update || {};
+  const t = (iso) => iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' }) : '—';
+  let txt = 'Wersja ' + s.version + '. ';
+  if (u.state === 'available') txt += '⬆ Dostępna nowa wersja ' + u.latest + (u.note ? ' — ' + u.note : ' — zainstaluje się sama.');
+  else if (u.state === 'installing' || u.state === 'restarting') txt += '⏳ Instaluję aktualizację ' + u.latest + '…';
+  else if (u.state === 'uptodate') txt += '✅ Aktualna.';
+  if (u.error) txt += ' ⚠ ' + u.error;
+  if (u.lastCheck) txt += ' (sprawdzono ' + t(u.lastCheck) + ')';
+  document.getElementById('updInfo').textContent = txt;
+  document.getElementById('updInstall').classList.toggle('hidden', u.state !== 'available');
+  const lk = document.getElementById('lockChk'); if (document.activeElement !== lk) lk.checked = s.lockDuringEvent;
+  const pb = document.getElementById('pendingBox');
+  if (s.pending) {
+    pb.classList.remove('hidden');
+    pb.innerHTML = '⏳ Czekają nowe sceny (opublikowane ' + t(s.pending.publishedAt) + ') — wejdą po zakończeniu wydarzenia. <button id="applyPending" class="small" style="margin-left:8px">Wczytaj teraz</button>';
+    document.getElementById('applyPending').onclick = async () => { await jpost('/api/pending/apply'); updateStatus(); loadScenes(); };
+  } else pb.classList.add('hidden');
+}
+document.getElementById('updCheck').onclick = async () => { document.getElementById('updInfo').textContent = 'Sprawdzam…'; await jpost('/api/update', {}); updateStatus(); };
+document.getElementById('updInstall').onclick = async () => {
+  if (!confirm('Zaktualizować teraz? Program uruchomi się ponownie (światła mogą na chwilę zgasnąć).')) return;
+  document.getElementById('updInfo').textContent = '⏳ Pobieram i instaluję…';
+  await jpost('/api/update', { install: true });
+  setTimeout(() => location.reload(), 15000);
+};
+document.getElementById('lockChk').onchange = (e) => jpost('/api/settings', { lockDuringEvent: e.target.checked });
+document.getElementById('ghSave').onclick = async () => { await jpost('/api/settings', { githubToken: document.getElementById('ghToken').value }); document.getElementById('ghToken').value = ''; await jpost('/api/update', {}); updateStatus(); };
+document.getElementById('stopBtn').onclick = async () => {
+  if (!confirm('Zatrzymać program świateł? Światła zgasną. Żeby włączyć ponownie — kliknij ikonkę „Swiatla kosciol” na pulpicie.')) return;
+  await jpost('/api/shutdown');
+  document.body.innerHTML = '<div style="padding:40px;font-family:system-ui;color:#ddd">Program zatrzymany. Uruchomisz go ikonką „Swiatla kosciol” na pulpicie.</div>';
+};
+
 // --- companion
 function showCompanion(c) {
   const el = document.getElementById('compInfo');
@@ -344,6 +401,7 @@ async function updateStatus() {
     document.getElementById('connError').textContent = s.error || '';
     if (s.cloud) showCloud(s.cloud);
     if (s.companion) showCompanion(s.companion);
+    showProgram(s);
   } catch {
     const el = document.getElementById('status'); el.className = 'status err'; el.textContent = '● Program nie odpowiada';
   }
