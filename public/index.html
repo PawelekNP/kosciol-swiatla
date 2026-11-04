@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Światła kościół — test</title>
+<title>Światła kościół</title>
 <style>
   :root { --bg:#14161a; --card:#1e2127; --line:#2d3139; --text:#e8e8ea; --dim:#9aa0a8; --accent:#3fb950; --red:#e5534b; }
   * { box-sizing:border-box; }
@@ -30,11 +30,19 @@
   .panel-row { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
   .swatch { width:46px; height:46px; border-radius:6px; border:1px solid var(--line); }
   .err-text { color:#ff9b94; font-size:13px; margin-top:8px; }
+  .scene-btns { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; }
+  .scene-btn { background:#181a1f; border:2px solid var(--line); border-radius:10px; padding:14px 12px; text-align:left; font-size:15px; font-weight:600; }
+  .scene-btn.active { border-color:var(--accent); background:#1f3a26; }
+  .scene-btn .dots { display:flex; gap:4px; margin-top:8px; }
+  .scene-btn .dots span { width:12px; height:12px; border-radius:50%; border:1px solid #0006; }
+  details.tools > summary { cursor:pointer; font-weight:600; padding:6px 0; }
+  details.tools[open] > summary { margin-bottom:12px; }
+  details.tools section { margin-bottom:16px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>💡 Światła kościół <span style="color:var(--dim);font-weight:400">— etap 1 (test) · <span id="ver">wersja ?</span></span></h1>
+  <h1>💡 Światła kościół <span style="color:var(--dim);font-weight:400">· <span id="ver">wersja ?</span></span></h1>
   <div class="row">
     <span id="status" class="status">…</span>
     <button id="blackout">⏻ WSZYSTKO OFF</button>
@@ -42,6 +50,30 @@
 </header>
 
 <main>
+  <section>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">🎬 Sceny</h2>
+      <div class="row">
+        <span>Master</span><input type="range" id="master" min="0" max="100" value="100" style="width:160px"><span id="masterV">100%</span>
+      </div>
+    </div>
+    <div class="scene-btns" id="sceneBtns"><div class="hint">Brak scen — zaloguj komputer do chmury (niżej) i opublikuj sceny w panelu.</div></div>
+    <p class="hint" style="margin:12px 0 0">Sceny edytujesz w <a href="panel.html" style="color:#7ee08f">panelu edycji</a> (albo online). Po kliknięciu „Opublikuj” pojawią się tu w ciągu kilkunastu sekund.</p>
+  </section>
+
+  <section>
+    <h2>☁️ Chmura (pobieranie scen)</h2>
+    <p class="hint" id="cloudInfo">…</p>
+    <div class="row" id="cloudLogin">
+      <input type="email" id="cEmail" placeholder="E-mail konta komputera" style="width:260px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
+      <input type="password" id="cPass" placeholder="Hasło" style="width:180px;background:#2a2e36;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px">
+      <button id="cLoginBtn">Zaloguj komputer</button>
+      <button id="cCheck">↻ Sprawdź teraz</button>
+    </div>
+  </section>
+
+  <details class="tools">
+  <summary>🛠 Narzędzia techniczne (połączenie USB, test kanałów)</summary>
   <section>
     <h2>1. Połączenie z interfejsem USB</h2>
     <p class="hint">Najpierw <b>zamknij QLC+</b> (tylko jeden program naraz może używać interfejsu). Wybierz pozycję z gwiazdką ⭐ (FTDI — zalecane) i kliknij Połącz.</p>
@@ -76,6 +108,7 @@
     </div>
     <div class="faders" id="tester"></div>
   </section>
+  </details>
 </main>
 
 <script>
@@ -170,7 +203,7 @@ document.getElementById('zeroTest').onclick = () => {
 // --- blackout
 document.getElementById('blackout').onclick = async () => {
   await fetch('/api/blackout', { method:'POST' });
-  channels.fill(0); syncTester(); buildPanels();
+  channels.fill(0); syncTester(); buildPanels(); loadScenes();
 };
 
 // --- połączenie
@@ -190,6 +223,52 @@ document.getElementById('connect').onclick = async () => {
 };
 document.getElementById('disconnect').onclick = async () => { await fetch('/api/disconnect', { method:'POST' }); updateStatus(); };
 
+
+// --- sceny
+async function loadScenes() {
+  try {
+    const d = await (await fetch('/api/scenes')).json();
+    const box = document.getElementById('sceneBtns');
+    if (!d.scenes.length) return;
+    const key = JSON.stringify(d.scenes.map(s => [s.id, s.name, s.colors]));
+    if (box._key !== key) {
+      box._key = key; box.innerHTML = '';
+      d.scenes.forEach(sc => {
+        const b = document.createElement('button');
+        b.className = 'scene-btn'; b.dataset.id = sc.id;
+        b.innerHTML = `${sc.name.replace(/</g,'&lt;')}<div class="dots">${sc.colors.map(c => `<span style="background:rgb(${c.join(',')})"></span>`).join('')}</div>`;
+        b.onclick = async () => { await fetch('/api/scene', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: sc.id }) }); loadScenes(); };
+        box.appendChild(b);
+      });
+    }
+    box.querySelectorAll('.scene-btn').forEach(b => b.classList.toggle('active', b.dataset.id === d.activeSceneId));
+    const m = document.getElementById('master');
+    if (document.activeElement !== m) { m.value = d.master; document.getElementById('masterV').textContent = d.master + '%'; }
+  } catch {}
+}
+document.getElementById('master').addEventListener('input', (e) => {
+  document.getElementById('masterV').textContent = e.target.value + '%';
+  fetch('/api/master', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ value: Number(e.target.value) }) });
+});
+
+// --- chmura
+function showCloud(c) {
+  const el = document.getElementById('cloudInfo');
+  const t = (iso) => iso ? new Date(iso).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' }) : '—';
+  if (!c.configured) { el.innerHTML = '⚠ Komputer nie jest zalogowany do chmury. Wpisz e-mail i hasło konta komputera.'; return; }
+  el.innerHTML = (c.online ? '✅ Połączono jako <b>' + c.email + '</b>' : '⚠ Brak połączenia z chmurą: ' + (c.lastError || '') + ' — działam na zapisanej kopii scen.')
+    + '<br>Wersja scen: ' + (c.publicationId ? '#' + c.publicationId + ' z ' + t(c.publishedAt) : 'brak') + ' · ostatnie sprawdzenie: ' + t(c.lastCheck);
+}
+document.getElementById('cLoginBtn').onclick = async () => {
+  const r = await fetch('/api/cloud/login', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ email: document.getElementById('cEmail').value.trim(), password: document.getElementById('cPass').value }) });
+  const c = await r.json();
+  if (!r.ok) alert('Nie udało się: ' + (c.lastError || 'błąd'));
+  updateStatus(); loadScenes();
+};
+document.getElementById('cCheck').onclick = async () => { await fetch('/api/cloud/check', { method:'POST' }); updateStatus(); loadScenes(); };
+setInterval(loadScenes, 2000);
+
 async function updateStatus() {
   try {
     const s = await (await fetch('/api/status')).json();
@@ -198,6 +277,7 @@ async function updateStatus() {
     if (s.connected) { el.className = 'status ok'; el.textContent = `● Połączono (${s.mode}) · ${s.fps} kl/s · ramka ${s.frameMs} ms`; }
     else { el.className = 'status err'; el.textContent = '● Brak połączenia z interfejsem'; }
     document.getElementById('connError').textContent = s.error || '';
+    if (s.cloud) showCloud(s.cloud);
   } catch {
     const el = document.getElementById('status'); el.className = 'status err'; el.textContent = '● Program nie odpowiada';
   }
@@ -206,7 +286,7 @@ async function updateStatus() {
 (async () => {
   try { channels = await (await fetch('/api/channels')).json(); } catch {}
   buildDimmers(); buildPanels(); buildTester();
-  loadPorts(); updateStatus(); setInterval(updateStatus, 1500);
+  loadPorts(); updateStatus(); loadScenes(); setInterval(updateStatus, 1500);
 })();
 </script>
 </body>

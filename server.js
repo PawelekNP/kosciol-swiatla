@@ -1,10 +1,13 @@
-// Etap 1: mały serwer na komputerze w kościele.
+// Mały serwer na komputerze w kościele.
 // Otwórz w przeglądarce: http://localhost:3300 (albo http://<IP-komputera>:3300 z innego urządzenia)
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { DmxOutput } = require('./dmx');
+const { Player } = require('./player');
+const { Cloud } = require('./cloud');
+const Render = require('./public/render.js');
 
 const PORT = 3300;
 const VERSION = require('./package.json').version;
@@ -20,6 +23,32 @@ function saveConfig(cfg) {
 
 const config = loadConfig();
 const dmx = new DmxOutput();
+const player = new Player(dmx);
+
+// dane chmury: adres i klucz publiczny z public/config.js, login/hasło komputera z config.json
+const pubCfg = (() => {
+  const txt = fs.readFileSync(path.join(__dirname, 'public', 'config.js'), 'utf8');
+  return { url: (txt.match(/supabaseUrl:\s*'([^']+)'/) || [])[1], key: (txt.match(/supabaseKey:\s*'([^']+)'/) || [])[1] };
+})();
+const cloud = new Cloud({
+  url: process.env.SUPABASE_URL || pubCfg.url, key: pubCfg.key,
+  email: config.cloudEmail, password: config.cloudPassword,
+  onSnapshot: (snap) => player.setSnapshot(snap)
+});
+if (cloud.snapshot) player.setSnapshot(cloud.snapshot);
+cloud.start();
+
+function scenesForUi() {
+  const snap = player.snapshot || {};
+  return (snap.scenes || []).map(sc => {
+    const chans = Render.sceneToChannels(snap, sc);
+    const colors = (snap.fixtures || []).slice(0, 6).map(f => {
+      const t = Render.typeOf(snap, f);
+      return Render.previewColor(t, chans.slice(f.address - 1, f.address - 1 + t.channels.length));
+    });
+    return { id: sc.id, name: sc.name, fade_ms: sc.fade_ms, colors };
+  });
+}
 
 function sendJson(res, code, data) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -39,7 +68,10 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (url.pathname === '/api/status' && req.method === 'GET') {
-      return sendJson(res, 200, { ...dmx.status(), version: VERSION });
+      return sendJson(res, 200, {
+        ...dmx.status(), version: VERSION, player: player.status(),
+        cloud: { ...cloud.status, email: cloud.email || null, configured: cloud.configured() }
+      });
     }
     if (url.pathname === '/api/ports' && req.method === 'GET') {
       return sendJson(res, 200, await DmxOutput.listPorts());
@@ -61,12 +93,37 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/channels' && req.method === 'POST') {
       // { "values": { "1": 255, "67": 128 } }
       const { values } = await readBody(req);
-      for (const [ch, v] of Object.entries(values || {})) dmx.setChannel(Number(ch), Number(v));
+      for (const [ch, v] of Object.entries(values || {})) player.setManual(Number(ch), Number(v));
       return sendJson(res, 200, { ok: true });
     }
     if (url.pathname === '/api/blackout' && req.method === 'POST') {
-      dmx.blackout();
+      const { fade_ms } = await readBody(req);
+      player.blackout(fade_ms || 0);
       return sendJson(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/scenes' && req.method === 'GET') {
+      return sendJson(res, 200, { scenes: scenesForUi(), ...player.status() });
+    }
+    if (url.pathname === '/api/scene' && req.method === 'POST') {
+      const { id } = await readBody(req);
+      const ok = player.play(id);
+      return sendJson(res, ok ? 200 : 404, ok ? player.status() : { error: 'Nie ma takiej sceny' });
+    }
+    if (url.pathname === '/api/master' && req.method === 'POST') {
+      const { value } = await readBody(req);
+      player.setMaster(value);
+      return sendJson(res, 200, player.status());
+    }
+    if (url.pathname === '/api/cloud/login' && req.method === 'POST') {
+      const { email, password } = await readBody(req);
+      cloud.setCredentials(email, password);
+      await cloud.check();
+      if (cloud.status.online) { config.cloudEmail = email; config.cloudPassword = password; saveConfig(config); }
+      return sendJson(res, cloud.status.online ? 200 : 400, cloud.status);
+    }
+    if (url.pathname === '/api/cloud/check' && req.method === 'POST') {
+      await cloud.check();
+      return sendJson(res, 200, cloud.status);
     }
 
     // pliki strony

@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Światła kościół — panel</title>
+<style>
+  :root { --bg:#14161a; --card:#1e2127; --card2:#181a1f; --line:#2d3139; --text:#e8e8ea; --dim:#9aa0a8; --accent:#3fb950; --accent2:#2f8f3e; --red:#e5534b; --warn:#d29922; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  button, select, input { font:inherit; }
+  button, select, input[type=text], input[type=number], input[type=email], input[type=password] {
+    background:#2a2e36; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 11px; font-size:14px; }
+  button { cursor:pointer; }
+  button:hover { border-color:#5a606b; }
+  button.primary { background:var(--accent2); border-color:var(--accent2); color:#fff; font-weight:600; }
+  button.danger { color:#ff9b94; }
+  button.small { padding:4px 8px; font-size:13px; }
+  .hidden { display:none !important; }
+  header { display:flex; align-items:center; gap:14px; padding:12px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; margin-right:auto; }
+  header .dim { color:var(--dim); font-weight:400; font-size:13px; }
+  nav { display:flex; gap:4px; padding:10px 20px 0; border-bottom:1px solid var(--line); }
+  nav button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:10px 14px; color:var(--dim); }
+  nav button.active { color:var(--text); border-bottom-color:var(--accent); }
+  main { padding:20px; max-width:1300px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .hint { color:var(--dim); font-size:13px; }
+  .pill { font-size:12px; padding:3px 9px; border-radius:20px; background:#2a2e36; color:var(--dim); }
+  .pill.warn { background:#3a2f12; color:#f0c674; }
+  .pill.ok { background:#1f3a26; color:#7ee08f; }
+  /* logowanie */
+  #login { max-width:360px; margin:80px auto; display:grid; gap:10px; }
+  #login input { width:100%; }
+  /* sceny */
+  .scenes-layout { display:grid; grid-template-columns:240px 1fr; gap:16px; }
+  @media (max-width:800px){ .scenes-layout { grid-template-columns:1fr; } }
+  .scene-list { display:flex; flex-direction:column; gap:6px; }
+  .scene-item { display:flex; align-items:center; gap:8px; padding:9px 10px; border-radius:8px; background:var(--card2); border:1px solid var(--line); cursor:pointer; }
+  .scene-item.active { border-color:var(--accent); }
+  .scene-item .dots { display:flex; gap:3px; margin-left:auto; }
+  .scene-item .dots span { width:9px; height:9px; border-radius:50%; border:1px solid #0006; }
+  .fixtures-grid { align-items:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; margin-top:14px; }
+  .fx { background:var(--card2); border:1px solid var(--line); border-radius:10px; padding:12px; display:grid; gap:10px; }
+  .fx-head { display:flex; align-items:center; gap:10px; }
+  .fx-head b { font-size:14px; }
+  .swatch { width:40px; height:40px; border-radius:8px; border:1px solid var(--line); flex:none; }
+  .segs { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; }
+  .segs div { height:14px; border-radius:3px; border:1px solid #0006; }
+  .ctrl { display:grid; grid-template-columns:80px 1fr 44px; gap:8px; align-items:center; font-size:13px; }
+  .ctrl input[type=range] { width:100%; }
+  .ctrl .v { text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+  input[type=color] { width:44px; height:32px; border:1px solid var(--line); border-radius:6px; background:none; padding:2px; }
+  .seg-pickers { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .seg-pickers label { font-size:11px; color:var(--dim); display:grid; gap:2px; justify-items:center; }
+  details summary { cursor:pointer; color:var(--dim); font-size:13px; }
+  /* tabele */
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:13px; }
+  td input[type=text] { width:100%; }
+  td input[type=number] { width:80px; }
+  .err { color:#ff9b94; font-size:13px; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#2a2e36; border:1px solid var(--line); padding:10px 18px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<div id="login" class="card hidden">
+  <h2 style="margin:0 0 4px">💡 Światła kościół</h2>
+  <div class="hint">Zaloguj się, żeby edytować lampy i sceny.</div>
+  <input type="email" id="email" placeholder="E-mail">
+  <input type="password" id="password" placeholder="Hasło">
+  <button class="primary" id="loginBtn">Zaloguj</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>💡 Światła kościół <span class="dim">— panel · wersja <span id="ver"></span></span></h1>
+    <span id="pubStatus" class="pill">…</span>
+    <button class="primary" id="publishBtn">⬆ Opublikuj</button>
+    <span class="dim" id="who"></span>
+    <button class="small" id="logoutBtn">Wyloguj</button>
+  </header>
+  <nav>
+    <button data-tab="scenes" class="active">🎬 Sceny</button>
+    <button data-tab="fixtures">💡 Lampy</button>
+    <button data-tab="types">🧩 Typy lamp</button>
+  </nav>
+
+  <main>
+    <!-- SCENY -->
+    <section id="tab-scenes">
+      <div class="scenes-layout">
+        <div>
+          <div class="scene-list" id="sceneList"></div>
+          <button style="margin-top:10px;width:100%" id="newScene">＋ Nowa scena</button>
+        </div>
+        <div id="sceneEditor" class="card">
+          <div class="hint">Wybierz scenę z listy albo dodaj nową.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAMPY -->
+    <section id="tab-fixtures" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <h3 style="margin:0">Lampy w kościele</h3>
+          <button id="addFixture">＋ Dodaj lampę</button>
+        </div>
+        <div class="hint" style="margin-bottom:10px">Adres musi się zgadzać z adresem ustawionym na lampie. Lampy z tym samym adresem robią to samo.</div>
+        <table>
+          <thead><tr><th>Nazwa</th><th>Typ</th><th>Adres</th><th>Kanały</th><th>Grupa</th><th></th></tr></thead>
+          <tbody id="fixtureRows"></tbody>
+        </table>
+        <div class="err" id="fixtureErr" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <!-- TYPY -->
+    <section id="tab-types" class="hidden">
+      <div class="scenes-layout">
+        <div>
+          <div class="scene-list" id="typeList"></div>
+          <button style="margin-top:10px;width:100%" id="newType">＋ Nowy typ lampy</button>
+        </div>
+        <div id="typeEditor" class="card"><div class="hint">Wybierz typ z listy.</div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script src="render.js"></script>
+<script src="vendor/supabase.js"></script>
+<script type="module">
+const { createClient } = window.supabase;
+
+const APP_VERSION = '0.3.0';
+const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
+const $ = (id) => document.getElementById(id);
+const KINDS = [
+  ['dimmer','Jasność'],['red','Czerwony'],['green','Zielony'],['blue','Niebieski'],['white','Biały'],
+  ['amber','Bursztyn'],['uv','UV'],['strobe','Strobo'],['pan','Pan (obrót)'],['tilt','Tilt (pochylenie)'],['other','Inny']
+];
+const KIND_NAME = Object.fromEntries(KINDS);
+
+const S = { types: [], fixtures: [], scenes: [], lastPub: null, sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false };
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function hex(r,g,b) { return '#' + [r,g,b].map(v => Math.round(v).toString(16).padStart(2,'0')).join(''); }
+function fromHex(h) { return [1,3,5].map(i => parseInt(h.slice(i,i+2),16)); }
+function rgbCss(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
+function typeById(id) { return S.types.find(t => t.id === id) || { name:'?', channels:[] }; }
+async function q(promise, what) {
+  const { data, error } = await promise;
+  if (error) { toast('Błąd: ' + (what ? what + ' — ' : '') + error.message); throw error; }
+  return data;
+}
+
+// ---------- logowanie ----------
+$('ver').textContent = APP_VERSION;
+$('loginBtn').onclick = async () => {
+  $('loginErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) { $('loginErr').textContent = 'Nie udało się zalogować: ' + error.message; return; }
+  start();
+};
+$('password').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+$('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session) start(); else $('login').classList.remove('hidden');
+})();
+
+async function start() {
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  const { data } = await sb.auth.getUser();
+  $('who').textContent = data.user?.email || '';
+  await loadAll();
+}
+
+async function loadAll() {
+  S.types = await q(sb.from('fixture_types').select('*').order('created_at'), 'typy');
+  S.fixtures = await q(sb.from('fixtures').select('*').order('sort').order('address'), 'lampy');
+  S.scenes = await q(sb.from('scenes').select('*').order('sort').order('created_at'), 'sceny');
+  const pubs = await q(sb.from('publications').select('id,created_at').order('id', { ascending:false }).limit(1), 'publikacje');
+  S.lastPub = pubs[0] || null;
+  renderPubStatus(); renderSceneList(); renderSceneEditor(); renderFixtures(); renderTypeList(); renderTypeEditor();
+}
+
+function markChanged() { S.changedSincePub = true; renderPubStatus(); }
+function renderPubStatus() {
+  const el = $('pubStatus');
+  if (S.changedSincePub) { el.className = 'pill warn'; el.textContent = '● Są nieopublikowane zmiany'; return; }
+  if (!S.lastPub) { el.className = 'pill warn'; el.textContent = 'Jeszcze nic nie opublikowano'; return; }
+  el.className = 'pill ok';
+  el.textContent = 'Opublikowano ' + new Date(S.lastPub.created_at).toLocaleString('pl-PL', { dateStyle:'short', timeStyle:'short' });
+}
+
+// ---------- zakładki ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
+  ['scenes','fixtures','types'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+});
+
+// ---------- publikacja ----------
+$('publishBtn').onclick = async () => {
+  if (S.dirtyScene && !confirm('Bieżąca scena ma niezapisane zmiany — nie zostaną opublikowane. Kontynuować?')) return;
+  const snapshot = {
+    published_at: new Date().toISOString(),
+    types: S.types.map(({ id, name, channels }) => ({ id, name, channels })),
+    fixtures: S.fixtures.map(({ id, name, type_id, address, grp, pos_x, pos_y, sort }) => ({ id, name, type_id, address, grp, pos_x, pos_y, sort })),
+    scenes: S.scenes.map(({ id, event_id, name, fade_ms, data, sort }) => ({ id, event_id, name, fade_ms, data, sort })),
+    events: []
+  };
+  const rows = await q(sb.from('publications').insert({ snapshot }).select('id,created_at'), 'publikacja');
+  S.lastPub = rows[0]; S.changedSincePub = false; renderPubStatus();
+  // sprzątanie: zostawiamy 30 ostatnich publikacji
+  await sb.from('publications').delete().lt('id', S.lastPub.id - 30);
+  toast('Opublikowano ✓ — komputer w kościele pobierze to w ciągu kilkunastu sekund');
+};
+
+// =====================================================================
+//  SCENY
+// =====================================================================
+function renderSceneList() {
+  $('sceneList').innerHTML = '';
+  S.scenes.forEach(sc => {
+    const el = document.createElement('div');
+    el.className = 'scene-item' + (sc.id === S.sceneId ? ' active' : '');
+    const dots = S.fixtures.slice(0, 6).map(f => {
+      const c = Render.previewColor(typeById(f.type_id), sc.data?.[f.id]?.ch);
+      return `<span style="background:${rgbCss(c)}"></span>`;
+    }).join('');
+    el.innerHTML = `<span>${esc(sc.name)}</span><div class="dots">${dots}</div>`;
+    el.onclick = () => {
+      if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
+      S.sceneId = sc.id; S.dirtyScene = false; renderSceneList(); renderSceneEditor();
+    };
+    $('sceneList').appendChild(el);
+  });
+  if (!S.scenes.length) $('sceneList').innerHTML = '<div class="hint">Brak scen.</div>';
+}
+
+$('newScene').onclick = async () => {
+  const name = prompt('Nazwa nowej sceny:', 'Nowa scena');
+  if (!name) return;
+  const rows = await q(sb.from('scenes').insert({ name, fade_ms: 1000, data: {}, sort: S.scenes.length }).select(), 'nowa scena');
+  S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged();
+  renderSceneList(); renderSceneEditor();
+};
+
+// Analiza typu lampy: które kanały to kolory w segmentach, dimmer, reszta
+function analyze(type) {
+  const segs = {}; let dimmer = -1; const others = [];
+  type.channels.forEach((c, i) => {
+    if (['red','green','blue'].includes(c.kind)) {
+      const s = c.segment || 1; segs[s] = segs[s] || {}; segs[s][c.kind] = i;
+    } else if (c.kind === 'dimmer' && dimmer < 0) dimmer = i;
+    else others.push(i);
+  });
+  const segList = Object.keys(segs).sort((a,b) => a-b).map(k => segs[k]);
+  return { segs: segList, dimmer, others, hasColor: segList.length > 0 };
+}
+
+let draft = null; // edytowana kopia sceny
+
+function renderSceneEditor() {
+  const box = $('sceneEditor');
+  const sc = S.scenes.find(s => s.id === S.sceneId);
+  if (!sc) { box.innerHTML = '<div class="hint">Wybierz scenę z listy albo dodaj nową.</div>'; return; }
+  draft = JSON.parse(JSON.stringify(sc));
+  draft.data = draft.data || {};
+
+  box.innerHTML = `
+    <div class="row">
+      <input type="text" id="scName" value="${esc(draft.name)}" style="flex:1;min-width:180px;font-weight:600">
+      <label class="hint">Przejście <input type="number" id="scFade" min="0" max="60" step="0.5" value="${(draft.fade_ms/1000)}" style="width:70px"> s</label>
+      <button class="primary" id="scSave">💾 Zapisz</button>
+      <button id="scDup">⧉ Duplikuj</button>
+      <button class="danger" id="scDel">🗑</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="small" id="allOff">Wszystko na 0</button>
+      <span class="hint">Ustaw lampy poniżej. Zmiany zapisz przyciskiem „Zapisz”, a potem „Opublikuj”.</span>
+    </div>
+    <div class="fixtures-grid" id="fxGrid"></div>`;
+
+  $('scName').oninput = () => { draft.name = $('scName').value; setDirty(); };
+  $('scFade').oninput = () => { draft.fade_ms = Math.round(Number($('scFade').value || 0) * 1000); setDirty(); };
+  $('scSave').onclick = saveScene;
+  $('scDup').onclick = async () => {
+    const rows = await q(sb.from('scenes').insert({ name: draft.name + ' (kopia)', fade_ms: draft.fade_ms, data: draft.data, sort: S.scenes.length }).select(), 'duplikat');
+    S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged(); renderSceneList(); renderSceneEditor();
+  };
+  $('scDel').onclick = async () => {
+    if (!confirm('Usunąć scenę „' + sc.name + '”?')) return;
+    await q(sb.from('scenes').delete().eq('id', sc.id), 'usuwanie');
+    S.scenes = S.scenes.filter(s => s.id !== sc.id); S.sceneId = null; S.dirtyScene = false; markChanged();
+    renderSceneList(); renderSceneEditor();
+  };
+  $('allOff').onclick = () => { draft.data = {}; setDirty(); renderFixtureCards(); };
+  renderFixtureCards();
+}
+
+function setDirty() { S.dirtyScene = true; $('scSave').textContent = '💾 Zapisz *'; }
+
+async function saveScene() {
+  const rows = await q(sb.from('scenes').update({ name: draft.name, fade_ms: draft.fade_ms, data: draft.data, updated_at: new Date().toISOString() }).eq('id', draft.id).select(), 'zapis sceny');
+  const i = S.scenes.findIndex(s => s.id === draft.id); S.scenes[i] = rows[0];
+  S.dirtyScene = false; $('scSave').textContent = '💾 Zapisz'; markChanged(); renderSceneList();
+  toast('Zapisano scenę');
+}
+
+function renderFixtureCards() {
+  const grid = $('fxGrid'); grid.innerHTML = '';
+  S.fixtures.forEach(f => grid.appendChild(fixtureCard(f)));
+  if (!S.fixtures.length) grid.innerHTML = '<div class="hint">Najpierw dodaj lampy w zakładce „Lampy”.</div>';
+}
+
+function fixtureCard(f) {
+  const type = typeById(f.type_id);
+  const a = analyze(type);
+  const n = type.channels.length;
+  const entry = draft.data[f.id] = draft.data[f.id] || {};
+  entry.ch = (entry.ch || []).slice(0, n); while (entry.ch.length < n) entry.ch.push(0);
+  entry.ui = entry.ui || {};
+  const ui = entry.ui;
+  if (ui.bright === undefined) ui.bright = guessBright(a, entry.ch);
+  if (!ui.color) ui.color = guessColor(a, entry.ch);
+  if (!ui.segColors || ui.segColors.length !== a.segs.length) ui.segColors = a.segs.map(() => ui.color);
+
+  const el = document.createElement('div'); el.className = 'fx';
+  el.innerHTML = `
+    <div class="fx-head"><div class="swatch"></div><div><b>${esc(f.name)}</b><div class="hint">${esc(type.name)} · adres ${f.address}</div></div></div>
+    ${a.segs.length > 1 ? '<div class="segs"></div>' : ''}
+    <div class="ctrl"><span>Jasność</span><input type="range" min="0" max="100" data-k="bright"><span class="v"></span></div>
+    ${a.hasColor ? `
+      <div class="row"><span style="font-size:13px;width:80px">Kolor</span><input type="color" data-k="color">
+        ${a.segs.length > 1 ? `<label class="hint"><input type="checkbox" data-k="perSeg"> każdy segment osobno</label>` : ''}
+      </div>
+      <div class="seg-pickers ${ui.perSeg ? '' : 'hidden'}"></div>` : ''}
+    ${a.others.length ? `<details><summary>Inne kanały (${a.others.length})</summary><div class="others" style="display:grid;gap:6px;margin-top:8px"></div></details>` : ''}`;
+
+  const bright = el.querySelector('[data-k=bright]'), brightV = bright.nextElementSibling;
+  bright.value = ui.bright; brightV.textContent = ui.bright + '%';
+
+  const apply = () => {
+    const k = ui.bright / 100;
+    if (a.hasColor) {
+      a.segs.forEach((s, idx) => {
+        const base = fromHex(ui.perSeg ? ui.segColors[idx] : ui.color);
+        // jeśli lampa ma osobny kanał jasności: kolor pełny, jasność na dimmerze
+        const kk = a.dimmer >= 0 ? 1 : k;
+        if (s.red !== undefined) entry.ch[s.red] = Math.round(base[0] * kk);
+        if (s.green !== undefined) entry.ch[s.green] = Math.round(base[1] * kk);
+        if (s.blue !== undefined) entry.ch[s.blue] = Math.round(base[2] * kk);
+      });
+    }
+    if (a.dimmer >= 0) entry.ch[a.dimmer] = Math.round(255 * k);
+    updatePreview(); setDirty();
+  };
+  const updatePreview = () => {
+    el.querySelector('.swatch').style.background = rgbCss(Render.previewColor(type, entry.ch));
+    const segBox = el.querySelector('.segs');
+    if (segBox) segBox.innerHTML = a.segs.map(s => `<div style="background:${rgbCss(segRgb(entry.ch, s, a.dimmer >= 0 ? entry.ch[a.dimmer] / 2.55 : 100))}"></div>`).join('');
+  };
+
+  bright.oninput = () => { ui.bright = Number(bright.value); brightV.textContent = ui.bright + '%'; apply(); };
+  if (a.hasColor) {
+    const color = el.querySelector('[data-k=color]');
+    color.value = ui.color;
+    color.oninput = () => { ui.color = color.value; if (ui.perSeg) { ui.segColors = ui.segColors.map(() => ui.color); drawSegPickers(); } apply(); };
+    const perSeg = el.querySelector('[data-k=perSeg]');
+    const pickBox = el.querySelector('.seg-pickers');
+    const drawSegPickers = () => {
+      pickBox.innerHTML = '';
+      a.segs.forEach((s, idx) => {
+        const l = document.createElement('label');
+        l.innerHTML = `<input type="color" value="${ui.segColors[idx] || ui.color}">Seg. ${idx + 1}`;
+        l.querySelector('input').oninput = (e) => { ui.segColors[idx] = e.target.value; apply(); };
+        pickBox.appendChild(l);
+      });
+    };
+    if (perSeg) {
+      perSeg.checked = !!ui.perSeg;
+      perSeg.onchange = () => {
+        ui.perSeg = perSeg.checked;
+        ui.segColors = a.segs.map(() => ui.color); // start: wszystkie segmenty w bieżącym kolorze
+        pickBox.classList.toggle('hidden', !ui.perSeg); drawSegPickers(); apply();
+      };
+    }
+    drawSegPickers();
+  }
+  const othersBox = el.querySelector('.others');
+  if (othersBox) a.others.forEach(i => {
+    const c = type.channels[i];
+    const row = document.createElement('div'); row.className = 'ctrl';
+    row.innerHTML = `<span title="${esc(c.label)}">${esc(c.label || KIND_NAME[c.kind])}</span><input type="range" min="0" max="255" value="${entry.ch[i]}"><span class="v">${entry.ch[i]}</span>`;
+    const r = row.querySelector('input'), v = row.querySelector('.v');
+    r.oninput = () => { entry.ch[i] = Number(r.value); v.textContent = r.value; updatePreview(); setDirty(); };
+    othersBox.appendChild(row);
+  });
+  updatePreview();
+  return el;
+}
+
+function segRgb(ch, s, brightPct) {
+  return [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0];
+}
+function guessBright(a, ch) {
+  if (a.dimmer >= 0) return Math.round((ch[a.dimmer] || 0) / 2.55);
+  if (!a.hasColor) return 0;
+  const max = Math.max(0, ...a.segs.flatMap(s => [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0]));
+  return Math.round(max / 2.55);
+}
+function guessColor(a, ch) {
+  if (!a.hasColor) return '#ffffff';
+  const s = a.segs[0]; const rgb = [ch[s.red] || 0, ch[s.green] || 0, ch[s.blue] || 0];
+  const m = Math.max(...rgb); if (!m) return '#ffffff';
+  return hex(...rgb.map(v => v * 255 / m));
+}
+
+// =====================================================================
+//  LAMPY
+// =====================================================================
+function renderFixtures() {
+  const tb = $('fixtureRows'); tb.innerHTML = '';
+  S.fixtures.forEach(f => {
+    const tr = document.createElement('tr');
+    const t = typeById(f.type_id);
+    tr.innerHTML = `
+      <td><input type="text" data-k="name" value="${esc(f.name)}"></td>
+      <td><select data-k="type_id">${S.types.map(t => `<option value="${t.id}" ${t.id === f.type_id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></td>
+      <td><input type="number" min="1" max="512" data-k="address" value="${f.address}"></td>
+      <td class="hint">${f.address}–${f.address + Math.max(1, t.channels.length) - 1}</td>
+      <td><input type="text" data-k="grp" value="${esc(f.grp || '')}" style="width:130px"></td>
+      <td class="row" style="flex-wrap:nowrap"><button class="small" data-a="save">Zapisz</button><button class="small danger" data-a="del">🗑</button></td>`;
+    tr.querySelector('[data-a=save]').onclick = async () => {
+      const upd = {
+        name: tr.querySelector('[data-k=name]').value.trim() || 'Lampa',
+        type_id: tr.querySelector('[data-k=type_id]').value,
+        address: Number(tr.querySelector('[data-k=address]').value),
+        grp: tr.querySelector('[data-k=grp]').value.trim() || null
+      };
+      if (!(upd.address >= 1 && upd.address <= 512)) return toast('Adres musi być od 1 do 512');
+      const rows = await q(sb.from('fixtures').update(upd).eq('id', f.id).select(), 'zapis lampy');
+      Object.assign(f, rows[0]); markChanged(); renderFixtures(); toast('Zapisano lampę');
+    };
+    tr.querySelector('[data-a=del]').onclick = async () => {
+      if (!confirm('Usunąć lampę „' + f.name + '”?')) return;
+      await q(sb.from('fixtures').delete().eq('id', f.id), 'usuwanie lampy');
+      S.fixtures = S.fixtures.filter(x => x !== f); markChanged(); renderFixtures();
+    };
+    tb.appendChild(tr);
+  });
+  checkOverlaps();
+}
+
+function checkOverlaps() {
+  const used = {}; const msgs = [];
+  S.fixtures.forEach(f => {
+    const n = Math.max(1, typeById(f.type_id).channels.length);
+    for (let c = f.address; c < f.address + n; c++) (used[c] = used[c] || []).push(f);
+  });
+  const pairs = new Set();
+  Object.values(used).forEach(list => {
+    if (list.length < 2) return;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const A = list[i], B = list[j];
+      if (A.address === B.address && A.type_id === B.type_id) continue; // celowo ten sam adres
+      pairs.add(A.name + ' i ' + B.name);
+    }
+  });
+  pairs.forEach(p => msgs.push('⚠ Kanały się nakładają: ' + p));
+  S.fixtures.forEach(f => {
+    if (f.address + typeById(f.type_id).channels.length - 1 > 512) msgs.push('⚠ ' + f.name + ' wychodzi poza kanał 512');
+  });
+  $('fixtureErr').innerHTML = msgs.map(esc).join('<br>');
+}
+
+$('addFixture').onclick = async () => {
+  if (!S.types.length) return toast('Najpierw dodaj typ lampy');
+  const next = S.fixtures.reduce((m, f) => Math.max(m, f.address + typeById(f.type_id).channels.length), 1);
+  const rows = await q(sb.from('fixtures').insert({ name: 'Nowa lampa', type_id: S.types[0].id, address: Math.min(512, next), sort: S.fixtures.length + 1 }).select(), 'nowa lampa');
+  S.fixtures.push(rows[0]); markChanged(); renderFixtures();
+};
+
+// =====================================================================
+//  TYPY LAMP
+// =====================================================================
+function renderTypeList() {
+  $('typeList').innerHTML = '';
+  S.types.forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'scene-item' + (t.id === S.typeId ? ' active' : '');
+    el.innerHTML = `<span>${esc(t.name)}</span><span class="hint" style="margin-left:auto">${t.channels.length} kan.</span>`;
+    el.onclick = () => { S.typeId = t.id; renderTypeList(); renderTypeEditor(); };
+    $('typeList').appendChild(el);
+  });
+}
+
+let typeDraft = null;
+function renderTypeEditor() {
+  const box = $('typeEditor');
+  const t = S.types.find(x => x.id === S.typeId);
+  if (!t) { box.innerHTML = '<div class="hint">Wybierz typ z listy albo dodaj nowy.</div>'; return; }
+  typeDraft = JSON.parse(JSON.stringify(t));
+  const used = S.fixtures.filter(f => f.type_id === t.id).length;
+  box.innerHTML = `
+    <div class="row">
+      <input type="text" id="tName" value="${esc(typeDraft.name)}" style="flex:1;font-weight:600">
+      <button class="primary" id="tSave">💾 Zapisz</button>
+      <button class="danger" id="tDel" ${used ? 'disabled title="Typ jest używany przez lampy"' : ''}>🗑</button>
+    </div>
+    <div class="hint" style="margin:8px 0">Kanały w kolejności od adresu lampy (kanał 1 = adres lampy). Sprawdź w instrukcji lampy. Używany przez ${used} lamp(y).</div>
+    <table><thead><tr><th>#</th><th>Opis</th><th>Rodzaj</th><th>Segment</th><th></th></tr></thead><tbody id="tRows"></tbody></table>
+    <div class="row" style="margin-top:10px">
+      <button id="tAdd">＋ Kanał</button>
+      <button id="tAddRgb">＋ Segmenty RGB…</button>
+    </div>`;
+  const drawRows = () => {
+    const tb = $('tRows'); tb.innerHTML = '';
+    typeDraft.channels.forEach((c, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="hint">${i + 1}</td>
+        <td><input type="text" value="${esc(c.label || '')}"></td>
+        <td><select>${KINDS.map(([k, n]) => `<option value="${k}" ${k === c.kind ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+        <td><input type="number" min="1" max="64" value="${c.segment || ''}" style="width:70px"></td>
+        <td class="row" style="flex-wrap:nowrap"><button class="small" data-a="up">↑</button><button class="small danger" data-a="del">✕</button></td>`;
+      const [lbl, seg] = tr.querySelectorAll('input'); const kind = tr.querySelector('select');
+      lbl.oninput = () => c.label = lbl.value;
+      kind.onchange = () => c.kind = kind.value;
+      seg.oninput = () => { c.segment = seg.value ? Number(seg.value) : undefined; };
+      tr.querySelector('[data-a=del]').onclick = () => { typeDraft.channels.splice(i, 1); drawRows(); };
+      tr.querySelector('[data-a=up]').onclick = () => { if (i) { [typeDraft.channels[i-1], typeDraft.channels[i]] = [typeDraft.channels[i], typeDraft.channels[i-1]]; drawRows(); } };
+      tb.appendChild(tr);
+    });
+  };
+  drawRows();
+  $('tName').oninput = () => typeDraft.name = $('tName').value;
+  $('tAdd').onclick = () => { typeDraft.channels.push({ label: 'Kanał ' + (typeDraft.channels.length + 1), kind: 'other' }); drawRows(); };
+  $('tAddRgb').onclick = () => {
+    const n = Number(prompt('Ile segmentów RGB dodać?', '8')); if (!n) return;
+    const start = Math.max(0, ...typeDraft.channels.map(c => c.segment || 0));
+    for (let s = 1; s <= n; s++) ['red','green','blue'].forEach(k => typeDraft.channels.push({ label: KIND_NAME[k] + ' ' + (start + s), kind: k, segment: start + s }));
+    drawRows();
+  };
+  $('tSave').onclick = async () => {
+    const channels = typeDraft.channels.map(c => { const o = { label: c.label || '', kind: c.kind }; if (c.segment) o.segment = c.segment; return o; });
+    const rows = await q(sb.from('fixture_types').update({ name: typeDraft.name, channels }).eq('id', t.id).select(), 'zapis typu');
+    Object.assign(t, rows[0]); markChanged(); renderTypeList(); renderFixtures(); toast('Zapisano typ lampy');
+  };
+  $('tDel').onclick = async () => {
+    if (!confirm('Usunąć typ „' + t.name + '”?')) return;
+    await q(sb.from('fixture_types').delete().eq('id', t.id), 'usuwanie typu');
+    S.types = S.types.filter(x => x !== t); S.typeId = null; renderTypeList(); renderTypeEditor();
+  };
+}
+
+$('newType').onclick = async () => {
+  const name = prompt('Nazwa typu lampy (np. model):', 'Nowy typ'); if (!name) return;
+  const rows = await q(sb.from('fixture_types').insert({ name, channels: [{ label: 'Jasność', kind: 'dimmer' }] }).select(), 'nowy typ');
+  S.types.push(rows[0]); S.typeId = rows[0].id; renderTypeList(); renderTypeEditor();
+};
+
+window.addEventListener('beforeunload', e => { if (S.dirtyScene) { e.preventDefault(); e.returnValue = ''; } });
+</script>
+</body>
+</html>
