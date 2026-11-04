@@ -103,6 +103,7 @@
 
 <div id="app" class="hidden">
   <header>
+    <a href="/" id="backCtl" class="btn hidden" style="height:44px;text-decoration:none;color:var(--text)">‹ Sterowanie</a>
     <span class="logo">Światła</span>
     <nav>
       <button data-tab="scenes" class="active">Sceny</button>
@@ -113,6 +114,7 @@
     <span id="pubStatus"></span>
     <button class="btn primary" id="publishBtn" style="height:48px">⬆ Opublikuj</button>
     <span class="who" id="who"></span>
+    <button class="small hidden" id="fsBtn">⛶</button>
     <button class="small" id="logoutBtn">Wyloguj</button>
   </header>
 
@@ -171,7 +173,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -217,6 +219,11 @@ $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(
   if (data.session) start(); else $('login').classList.remove('hidden');
   // czy panel jest otwarty na komputerze w kościele (wtedy można podglądać na żywo)
   try { const r = await fetch('/api/status', { signal: AbortSignal.timeout(1500) }); S.local = r.ok; } catch { S.local = false; }
+  if (S.local) {
+    $('backCtl').classList.remove('hidden'); $('fsBtn').classList.remove('hidden');
+    $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+    if (S.sceneId) renderSceneEditor();
+  }
 })();
 
 async function start() {

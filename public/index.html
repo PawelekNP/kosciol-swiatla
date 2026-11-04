@@ -16,6 +16,8 @@
   .now b { font-size: 16px; } .now span.sub { font-size: 14px; color: #9fb3d9; }
   .stat { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--dim); }
   .stat a { color: var(--dim); text-decoration: none; display: flex; align-items: center; gap: 6px; }
+  .hdrbtns { display: flex; gap: 8px; margin-left: 8px; }
+  @media (max-width: 1100px) { .hdrbtns { display: none; } }
   .clock { font-size: 26px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; margin-left: 8px; }
   .body { flex: 1; display: flex; gap: 24px; padding: 24px 28px 20px; min-height: 0; }
   main { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
@@ -85,6 +87,8 @@
       <span id="stCloud" class="dot" style="margin-left:10px"></span><span class="lbls">Chmura</span>
     </a>
     <span class="clock" id="clock">--:--</span>
+    <span class="hdrbtns"><a class="btn" href="panel.html" style="height:44px;text-decoration:none;color:var(--text)">✎ Edytuj sceny</a>
+    <button class="btn" data-fs style="height:44px" onclick="Live.toggleFullscreen()">⛶ Pełny ekran</button></span>
   </div>
 </header>
 

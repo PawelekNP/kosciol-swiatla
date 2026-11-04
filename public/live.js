@@ -28,7 +28,17 @@
   const loadedAt = Date.now();
   setInterval(() => { const d = new Date(); if (d.getHours() === 4 && d.getMinutes() < 5 && Date.now() - loadedAt > 10 * 60000) location.reload(); }, 60000);
 
+  // Pełny ekran: przełącznik (wejście i wyjście tym samym przyciskiem)
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+  document.addEventListener('fullscreenchange', () => {
+    document.querySelectorAll('[data-fs]').forEach(b => b.textContent = document.fullscreenElement ? '⤡ Zamknij pełny ekran' : '⛶ Pełny ekran');
+  });
+
   window.Live = {
+    toggleFullscreen,
     on(h) { handlers.push(h); },
     post(url, body) {
       return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });

@@ -7,5 +7,5 @@ sh.CurrentDirectory = dir
 sh.Run "cmd /c node """ & dir & "\launcher.js""", 0, False
 If WScript.Arguments.Count > 0 Then
   WScript.Sleep 3000
-  sh.Run "cmd /c start """" msedge --app=http://localhost:3300 --start-fullscreen", 0, False
+  sh.Run "cmd /c start """" msedge --app=http://localhost:3300 --start-maximized", 0, False
 End If
