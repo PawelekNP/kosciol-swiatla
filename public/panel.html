@@ -178,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.9.5';
+const APP_VERSION = '0.9.6';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -805,8 +805,18 @@ function renderFixtures() {
         grp: tr.querySelector('[data-k=grp]').value.trim() || null
       };
       if (!(upd.address >= 1 && upd.address <= 512)) return toast('Adres musi być od 1 do 512');
+      let moved = null;
+      const cand = { id: f.id, address: upd.address, type_id: upd.type_id };
+      const others = S.fixtures.filter(o => o.id !== f.id);
+      if (others.some(o => overlaps(cand, o)) || upd.address + chCount(upd.type_id) - 1 > 512) {
+        const na = firstFree(upd.type_id, others);
+        if (na === null) return toast('Brakuje wolnych kanałów DMX dla tej lampy');
+        moved = [upd.address, na]; upd.address = na;
+      }
       const rows = await q(sb.from('fixtures').update(upd).eq('id', f.id).select(), 'zapis lampy');
-      Object.assign(f, rows[0]); markChanged(); renderFixtures(); toast('Zapisano lampę');
+      Object.assign(f, rows[0]); markChanged(); renderFixtures();
+      if (moved) alert(`Adres ${moved[0]} był zajęty przez inną lampę — ustawiłem ${moved[1]}.\n\nUstaw adres ${moved[1]} również na samej lampie.`);
+      else toast('Zapisano lampę');
     };
     tr.querySelector('[data-a=del]').onclick = async () => {
       if (!confirm('Usunąć lampę „' + f.name + '”?')) return;
@@ -816,6 +826,47 @@ function renderFixtures() {
     tb.appendChild(tr);
   });
   checkOverlaps();
+}
+
+// ---------- adresy: wykrywanie nakładek i szukanie wolnego miejsca ----------
+const chCount = (typeId) => Math.max(1, typeById(typeId).channels.length);
+// Lampy z TYM SAMYM adresem i typem to celowe "bliźniaki" (świecą tak samo) — nie są błędem
+function overlaps(a, b) {
+  if (a.id === b.id) return false;
+  if (a.address === b.address && a.type_id === b.type_id) return false;
+  const a1 = a.address + chCount(a.type_id) - 1, b1 = b.address + chCount(b.type_id) - 1;
+  return a.address <= b1 && b.address <= a1;
+}
+// Wolne miejsce dla lampy: najpierw zaraz za ostatnią lampą, a jeśli tam się nie mieści — pierwsza dziura od początku
+function firstFree(typeId, others) {
+  const n = chCount(typeId);
+  const clash = (start) => others.find(o => { const o1 = o.address + chCount(o.type_id) - 1; return start <= o1 && o.address <= start + n - 1; });
+  const maxEnd = others.reduce((m, o) => Math.max(m, o.address + chCount(o.type_id) - 1), 0);
+  if (maxEnd + n <= 512) return maxEnd + 1;
+  for (let start = 1; start + n - 1 <= 512; start++) {
+    const c = clash(start);
+    if (!c) return start;
+    start = c.address + chCount(c.type_id) - 1;
+  }
+  return null;
+}
+async function autoArrange() {
+  const sorted = [...S.fixtures].sort((a, b) => a.address - b.address || (a.sort || 0) - (b.sort || 0));
+  const placed = [], moves = [];
+  for (const f of sorted) {
+    if (placed.some(p => overlaps(f, p)) || f.address + chCount(f.type_id) - 1 > 512) {
+      const na = firstFree(f.type_id, placed);
+      if (na === null) { toast('Brakuje kanałów DMX (max 512) dla: ' + f.name); continue; }
+      moves.push({ f, from: f.address, to: na });
+      f.address = na;
+    }
+    placed.push(f);
+  }
+  if (!moves.length) return toast('Adresy są w porządku — nic nie trzeba zmieniać');
+  for (const m of moves) await q(sb.from('fixtures').update({ address: m.to }).eq('id', m.f.id), 'zmiana adresu');
+  markChanged(); renderFixtures();
+  alert('Zmieniono adresy:\n\n' + moves.map(m => `• ${m.f.name}: ${m.from} → ${m.to}`).join('\n') +
+    '\n\nPamiętaj: ustaw te same adresy na lampach (w ich menu), a potem kliknij „Opublikuj”.');
 }
 
 function checkOverlaps() {
@@ -837,13 +888,18 @@ function checkOverlaps() {
   S.fixtures.forEach(f => {
     if (f.address + typeById(f.type_id).channels.length - 1 > 512) msgs.push('⚠ ' + f.name + ' wychodzi poza kanał 512');
   });
-  $('fixtureErr').innerHTML = msgs.map(esc).join('<br>');
+  $('fixtureErr').innerHTML = msgs.map(esc).join('<br>') +
+    (msgs.length ? '<div style="margin-top:8px"><button class="btn" id="autoAddr" style="height:44px">🪄 Ułóż adresy automatycznie</button></div>' : '');
+  if ($('autoAddr')) $('autoAddr').onclick = autoArrange;
 }
 
 $('addFixture').onclick = async () => {
   if (!S.types.length) return toast('Najpierw dodaj typ lampy');
-  const next = S.fixtures.reduce((m, f) => Math.max(m, f.address + typeById(f.type_id).channels.length), 1);
-  const rows = await q(sb.from('fixtures').insert({ name: 'Nowa lampa', type_id: S.types[0].id, address: Math.min(512, next), sort: S.fixtures.length + 1 }).select(), 'nowa lampa');
+  const last = S.fixtures[S.fixtures.length - 1];
+  const typeId = last ? last.type_id : S.types[0].id;
+  const addr = firstFree(typeId, S.fixtures);
+  if (addr === null) return toast('Brakuje wolnych kanałów DMX (max 512)');
+  const rows = await q(sb.from('fixtures').insert({ name: 'Nowa lampa', type_id: typeId, grp: last ? last.grp : null, address: addr, sort: S.fixtures.length + 1 }).select(), 'nowa lampa');
   S.fixtures.push(rows[0]); markChanged(); renderFixtures();
 };
 
