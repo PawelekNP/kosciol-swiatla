@@ -178,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.9.7';
+const APP_VERSION = '0.9.8';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -821,7 +821,7 @@ function renderFixtures() {
       tr.querySelector('[data-k=address]').value = f.address;
       tr.querySelector('[data-range]').textContent = f.address + '–' + (f.address + chCount(f.type_id) - 1);
       st.textContent = '✓ zapisano'; setTimeout(() => { if (st.textContent === '✓ zapisano') st.textContent = ''; }, 1500);
-      checkOverlaps();
+      checkOverlaps(); renderLayout();
       if (moved) toast(`${f.name}: adres ${moved[0]} był zajęty — ustawiłem ${moved[1]}. Ustaw ${moved[1]} też na lampie.`);
     };
     tr.querySelectorAll('[data-k]').forEach(el => {
