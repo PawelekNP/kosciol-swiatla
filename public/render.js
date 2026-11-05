@@ -63,7 +63,22 @@
   // ---------------- EFEKTY ----------------
   // scene.data[id].fx = { type: 'breathe'|'wave'|'colorwave', period: s, depth: 0..100,
   //                       c2: [r,g,b] (drugi kolor, już z jasnością), across: bool, reverse: bool }
-  const EFFECTS = { breathe: 'Oddychanie', wave: 'Fala', colorwave: 'Przejście kolorów' };
+  const EFFECTS = {
+    breathe: 'Oddychanie', wave: 'Fala', colorwave: 'Przejście kolorów', candle: 'Świeczki', rainbow: 'Tęcza',
+    chase: 'Pościg', bounce: 'Odbijanie', sparkle: 'Iskrzenie', strobe: 'Strobo'
+  };
+  // Grupy do wyboru w panelu
+  const EFFECT_GROUPS = [
+    ['Spokojne', ['breathe', 'wave', 'colorwave', 'candle', 'rainbow']],
+    ['Dynamiczne', ['chase', 'bounce', 'sparkle', 'strobe']]
+  ];
+
+  // Pseudolosowość powtarzalna (ta sama w panelu i w kościele)
+  function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; h = h ^ (h >>> 16); return ((h >>> 0) % 100000) / 100000; }
+  function smoothNoise(seed, x) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(seed, i) * (1 - u) + hash(seed, i + 1) * u; }
+  function hsv(h) { const i = Math.floor(h * 6), f = h * 6 - i, q = 1 - f; const m = [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]][((i % 6) + 6) % 6]; return m; }
+  const frac = (x) => x - Math.floor(x);
+  const band = (phase, pos, width) => { let d = Math.abs(frac(phase) - pos); d = Math.min(d, 1 - d); return Math.max(0, 1 - d / width); };
 
   // Segmenty lampy: [{r,g,b}] indeksy kanałów; plus dimmer
   function layout(type) {
@@ -133,15 +148,32 @@
         }
         const wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / period - dir * pos));
         const at = (k) => (k === undefined ? -1 : base + k);
-        if (fx.type === 'colorwave' && sg) {
-          const c2 = fx.c2 || [0, 0, 0];
-          const m = wave * depth;
-          [['red', 0], ['green', 1], ['blue', 2]].forEach(([k, j]) => {
-            const idx = at(sg[k]); if (idx < 0 || idx > 511 || done[idx]) return;
-            out[idx] = clamp(out[idx] * (1 - m) + c2[j] * m); done[idx] = 1;
+        const seed = (f.address * 131 + i * 17) | 0;
+        // Każdy efekt daje: k = mnożnik jasności (0..1) albo col = kolor do wmieszania (m = ile)
+        let k = 1, col = null, m = 0;
+        switch (fx.type) {
+          case 'breathe': case 'wave': k = 1 - depth * wave; break;
+          case 'colorwave': col = fx.c2 || [0, 0, 0]; m = wave * depth; break;
+          case 'candle': k = 1 - depth * 0.7 * Math.pow(smoothNoise(seed, t * 8 / period), 1.6); break;
+          case 'rainbow': {
+            const h = hsv(frac(dir * pos * 0.85 - t / period));
+            col = h.map(v => v * 255); m = depth; col.__scaleToBase = true; break;
+          }
+          case 'chase': k = (1 - depth) + depth * band(t / period * dir, pos, 0.14); break;
+          case 'bounce': { const tri = 1 - Math.abs(1 - 2 * frac(t / period)); const ph = dir > 0 ? tri : 1 - tri; k = (1 - depth) + depth * band(ph, pos, 0.14); break; }
+          case 'sparkle': { const step = Math.floor(t * 8 / period * 3); if (hash(seed, step) < 0.12) { col = [255, 255, 255]; m = depth; } break; }
+          case 'strobe': { const hz = 12 / period; k = frac(t * hz) < 0.25 ? 1 : 1 - depth; break; }
+        }
+        if (col && sg) {
+          // tęcza: kolor w jasności sceny
+          let scale = 1;
+          if (col.__scaleToBase) { const b = Math.max(out[at(sg.red)] || 0, out[at(sg.green)] || 0, out[at(sg.blue)] || 0); scale = b / 255; }
+          [['red', 0], ['green', 1], ['blue', 2]].forEach(([kk, j]) => {
+            const idx = at(sg[kk]); if (idx < 0 || idx > 511 || done[idx]) return;
+            out[idx] = clamp(out[idx] * (1 - m) + col[j] * scale * m); done[idx] = 1;
           });
         } else {
-          const k = 1 - depth * wave; // breathe/wave: przyciemnianie
+          if (col && !sg) k = 1; // lampa bez kolorów — efekt kolorowy nic nie robi
           if (sg) ['red', 'green', 'blue', 'white'].forEach(c => { const idx = at(sg[c]); if (idx >= 0 && idx < 512 && !done[idx]) { out[idx] = clamp(out[idx] * k); done[idx] = 1; } });
           else { const idx = base + L.dimmer; if (L.dimmer >= 0 && idx < 512 && !done[idx]) { out[idx] = clamp(out[idx] * k); done[idx] = 1; } }
         }
@@ -154,7 +186,7 @@
     return !!(scene && scene.data && Object.values(scene.data).some(e => e && e.fx && EFFECTS[e.fx.type]));
   }
 
-  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, layout, segPos, EFFECTS };
+  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, layout, segPos, EFFECTS, EFFECT_GROUPS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(typeof window !== 'undefined' ? window : globalThis);
