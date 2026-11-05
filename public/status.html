@@ -45,6 +45,7 @@
         <input class="in" type="password" id="cPass" placeholder="Hasło">
         <button class="btn" id="cLogin">Zaloguj</button>
       </div>
+      <div class="row hidden" id="siteRow"><span class="muted" style="font-size:14px">To miejsce:</span><select class="in" id="siteSel" style="min-width:180px" aria-label="Miejsce"></select></div>
       <div class="row"><button class="btn" id="cCheck">↻ Sprawdź teraz</button><button class="btn" id="cChange">Zmień konto</button></div>
     </section>
 
@@ -106,6 +107,15 @@ Live.on(st => {
   dot('dCloud', c.online ? 'ok' : c.configured ? 'warn' : 'err');
   $('tCloud').textContent = !c.configured ? 'Komputer nie jest zalogowany' : c.online ? `Aktualne — opublikowane ${t(c.publishedAt)}` : `Brak połączenia (${c.lastError || '?'}) — działam na zapisanej kopii`;
   $('sCloud').textContent = c.configured ? `Konto: ${c.email} · sprawdzono ${t(c.lastCheck)}` : '';
+  // miejsce (Kościół / firma…)
+  const sites = c.sites || [];
+  $('siteRow').classList.toggle('hidden', !c.online || sites.length < 2);
+  const key = sites.map(x => x.id + x.name).join() + c.siteId;
+  if ($('siteSel')._k !== key) {
+    $('siteSel')._k = key;
+    $('siteSel').innerHTML = sites.map(x => `<option value="${x.id}" ${x.id === c.siteId ? 'selected' : ''}>${Live.esc(x.name)}</option>`).join('');
+  }
+  if (c.siteName) $('sCloud').textContent += ` · miejsce: ${c.siteName}`;
   $('cloudForm').classList.toggle('hidden', c.configured && !showLogin);
   $('cChange').classList.toggle('hidden', !c.configured || showLogin);
   // companion
@@ -134,6 +144,11 @@ $('cLogin').onclick = async () => {
   const j = await r.json(); if (!r.ok) Live.toast('Nie udało się: ' + (j.lastError || 'błąd')); else { showLogin = false; $('cPass').value = ''; Live.toast('Zalogowano'); }
 };
 $('cChange').onclick = () => { showLogin = true; $('cloudForm').classList.remove('hidden'); $('cChange').classList.add('hidden'); };
+$('siteSel').onchange = async (e) => {
+  const name = e.target.selectedOptions[0].textContent;
+  if (!confirm(`Przełączyć ten komputer na miejsce „${name}”? Pobierze sceny i lampy tego miejsca (światła na chwilę zgasną).`)) { e.target._k = null; return; }
+  await Live.post('/api/settings', { siteId: e.target.value }); Live.toast('Przełączono na: ' + name);
+};
 $('cCheck').onclick = () => Live.post('/api/cloud/check');
 $('compUrl').oninput = (e) => e.target._t = true;
 $('compSave').onclick = async () => { $('compUrl')._t = false; await Live.post('/api/companion', { url: $('compUrl').value }); Live.toast('Zapisano'); };

@@ -47,15 +47,18 @@ const pubCfg = (() => {
 })();
 const cloud = new Cloud({
   url: process.env.SUPABASE_URL || pubCfg.url, key: pubCfg.key,
-  email: config.cloudEmail, password: config.cloudPassword,
-  onSnapshot: (snap) => receiveSnapshot(snap)
+  email: config.cloudEmail, password: config.cloudPassword, siteId: config.siteId,
+  onSnapshot: (snap) => receiveSnapshot(snap),
+  onSite: (id) => { if (config.siteId !== id) { config.siteId = id; saveConfig(config); console.log('  Miejsce: ' + id); } }
 });
 
 // ---- Blokada w trakcie wydarzenia: nowe sceny czekają do końca wydarzenia ----
 let pendingSnapshot = null;
 function eventRunning() { return !!events.active(player.snapshot); }
 function receiveSnapshot(snap) {
-  if (config.lockDuringEvent !== false && player.snapshot && eventRunning()) {
+  const otherSite = player.snapshot && snap._siteId && player.snapshot._siteId && snap._siteId !== player.snapshot._siteId;
+  if (otherSite) player.blackout(0);
+  if (!otherSite && config.lockDuringEvent !== false && player.snapshot && eventRunning()) {
     pendingSnapshot = snap;
     console.log('  Nowe sceny czekają do końca wydarzenia (blokada).');
   } else { pendingSnapshot = null; player.setSnapshot(snap); }
@@ -130,12 +133,13 @@ cloud.afterCheck = async () => {
       event: eventStatus().activeEventName, scene: ps.activeSceneName, pending: !!pendingSnapshot,
       publicationId: cloud.status.publicationId
     };
-    await cloud.rest('POST', 'agent_status', [{ id: 1, data, seen_at: new Date().toISOString() }], { Prefer: 'resolution=merge-duplicates,return=minimal' });
-    const cmds = await cloud.rest('GET', 'agent_commands?done_at=is.null&order=id.asc&limit=5');
+    if (!cloud.siteId) return;   // baza bez "miejsc" — zdalne sterowanie wymaga SQL 006
+    await cloud.rest('POST', 'agents', [{ site_id: cloud.siteId, data, seen_at: new Date().toISOString() }], { Prefer: 'resolution=merge-duplicates,return=minimal' });
+    const cmds = await cloud.rest('GET', `agent_commands?done_at=is.null&site_id=eq.${cloud.siteId}&order=id.asc&limit=5`);
     for (const c of cmds || []) await runRemote(c);
     remoteWarned = false;
   } catch (e) {
-    if (!remoteWarned) { console.log('  Zdalne sterowanie niedostępne (' + e.message + ') — czy uruchomiono SQL 005?'); remoteWarned = true; }
+    if (!remoteWarned) { console.log('  Zdalne sterowanie niedostępne (' + e.message + ') — czy uruchomiono SQL 006?'); remoteWarned = true; }
   }
 };
 async function runRemote(c) {
@@ -363,6 +367,9 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.lockDuringEvent === 'boolean') config.lockDuringEvent = b.lockDuringEvent;
       if (typeof b.githubToken === 'string') config.githubToken = b.githubToken.trim() || undefined;
       saveConfig(config);
+      if (typeof b.siteId === 'string' && b.siteId !== cloud.siteId) {
+        cloud.setSite(b.siteId); await cloud.check();
+      }
       return sendJson(res, 200, { ok: true });
     }
     if (url.pathname === '/api/update' && req.method === 'POST') {

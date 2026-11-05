@@ -11,6 +11,7 @@
   header { height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); flex-wrap: nowrap; white-space: nowrap; }
   header nav { min-width: 0; overflow-x: auto; }
   @media (max-width: 1560px) { .who { display: none; } }
+  @media (max-width: 1500px) { header .logo { display: none; } }
   @media (max-width: 1250px) { #pubStatus { display: none; } }
   header .logo { font-size: 20px; font-weight: 700; }
   nav { display: flex; gap: 4px; margin-left: 12px; }
@@ -132,6 +133,7 @@
   <header>
     <a href="/" id="backCtl" class="btn hidden" style="height:44px;text-decoration:none;color:var(--text)">‹ Sterowanie</a>
     <span class="logo">Światła</span>
+    <select class="in hidden" id="siteSel" aria-label="Miejsce" style="height:42px;font-weight:600;max-width:200px"></select>
     <nav>
       <button data-tab="scenes" class="active">Sceny</button>
       <button data-tab="events">Wydarzenia</button>
@@ -139,7 +141,7 @@
       <button data-tab="types">Typy lamp</button>
     </nav>
     <span id="pubStatus"></span>
-    <div style="position:relative"><button class="small" id="agentBtn" title="Komputer w kościele">⚪ Kościół</button><div id="agentBox" class="agentbox hidden"></div></div>
+    <div style="position:relative"><button class="small" id="agentBtn" title="Komputer w tym miejscu (zdalnie)">⚪ Komputer</button><div id="agentBox" class="agentbox hidden"></div></div>
     <button class="btn primary" id="publishBtn" style="height:48px">⬆ Opublikuj</button>
     <span class="who" id="who"></span>
     <button class="small hidden" id="fsBtn">⛶</button>
@@ -205,7 +207,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -226,15 +228,17 @@ const STRENGTH = [['subtelnie', 30], ['średnio', 60], ['mocno', 100]];
 const S = { events: [], eventFilter: '', eventId: null, types: [], fixtures: [], scenes: [], lastPub: null,
   sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false, sel: new Set(), segSel: null,
   local: false, live: false, blockSel: null };
+window.__S = S; // podgląd stanu (testy)
 
 // ---------- Komputer w kościele (zdalnie) ----------
 const AG = { st: null, cmd: null };
 async function loadAgent() {
   if (!sb || !S.user) return;
-  const { data, error } = await sb.from('agent_status').select('*').eq('id', 1).maybeSingle();
-  if (error) { AG.err = /agent_status|schema cache|does not exist/i.test(error.message) ? 'Uruchom w Supabase SQL 005 (zdalne sterowanie).' : error.message; }
+  if (!S.siteId) { AG.err = 'Uruchom w Supabase SQL 006 (miejsca i zdalne sterowanie).'; AG.st = null; return renderAgent(); }
+  const { data, error } = await sb.from('agents').select('*').eq('site_id', S.siteId).maybeSingle();
+  if (error) { AG.err = /agents|schema cache|does not exist/i.test(error.message) ? 'Uruchom w Supabase SQL 006 (miejsca i zdalne sterowanie).' : error.message; }
   else { AG.err = null; AG.st = data; }
-  const { data: c } = await sb.from('agent_commands').select('*').order('id', { ascending: false }).limit(1);
+  const { data: c } = await sb.from('agent_commands').select('*').eq('site_id', S.siteId).order('id', { ascending: false }).limit(1);
   AG.cmd = c && c[0] || null;
   renderAgent();
 }
@@ -243,12 +247,12 @@ function renderAgent() {
   const ago = agentAgo(), online = ago !== null && ago < 60;
   const d = (AG.st && AG.st.data) || {}; const u = d.update || {};
   const upd = online && u.state === 'available';
-  $('agentBtn').textContent = (online ? (upd ? '🟡' : '🟢') : '🔴') + ' Kościół' + (upd ? ' ⬆' : '');
+  $('agentBtn').textContent = (online ? (upd ? '🟡' : '🟢') : '🔴') + ' Komputer' + (upd ? ' ⬆' : '');
   const box = $('agentBox'); if (box.classList.contains('hidden')) return;
   const fmtAgo = ago === null ? 'nigdy' : ago < 60 ? 'przed chwilą' : ago < 3600 ? Math.round(ago / 60) + ' min temu' : new Date(AG.st.seen_at).toLocaleString('pl-PL');
   const busy = AG.cmd && !AG.cmd.done_at;
   box.innerHTML = AG.err ? `<b>Komputer w kościele</b><div class="hint">${esc(AG.err)}</div>` : `
-    <b>Komputer w kościele ${online ? '<span style="color:var(--ok)">● online</span>' : '<span style="color:var(--bad, #e5534b)">● offline</span>'}</b>
+    <b>Komputer: ${esc(((S.sites || []).find(x => x.id === S.siteId) || {}).name || 'w kościele')} ${online ? '<span style="color:var(--ok)">● online</span>' : '<span style="color:var(--bad, #e5534b)">● offline</span>'}</b>
     <div class="kv">
       <span>Ostatni kontakt</span><span>${fmtAgo}</span>
       <span>Wersja</span><span>${esc(d.version || '?')}${u.latest && u.state === 'available' ? ` → <b style="color:var(--warn)">dostępna ${esc(u.latest)}</b>` : u.state === 'uptodate' ? ' (najnowsza)' : ''}</span>
@@ -268,7 +272,7 @@ function renderAgent() {
     const cmd = b.dataset.cmd;
     if (cmd !== 'check' && d.event && !confirm(`W kościele trwa teraz „${d.event}”. Światła mogą na kilka sekund zgasnąć. Kontynuować?`)) return;
     if (cmd === 'restart' && !d.event && !confirm('Uruchomić ponownie program świateł? Światła mogą na chwilę zgasnąć.')) return;
-    await q(sb.from('agent_commands').insert({ cmd }), 'wysyłanie polecenia');
+    await q(sb.from('agent_commands').insert({ cmd, site_id: S.siteId }), 'wysyłanie polecenia');
     toast('Wysłano — komputer odbierze w ciągu ~15 s'); loadAgent();
   });
 }
@@ -303,7 +307,7 @@ $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(
   const { data } = await sb.auth.getSession();
   if (data.session) start(); else $('login').classList.remove('hidden');
   // czy panel jest otwarty na komputerze w kościele (wtedy można podglądać na żywo)
-  try { const r = await fetch('/api/status', { signal: AbortSignal.timeout(1500) }); S.local = r.ok; if (r.ok) { const st = await r.json(); S.liveBpm = st.player && st.player.bpm || 0; } } catch { S.local = false; }
+  try { const r = await fetch('/api/status', { signal: AbortSignal.timeout(1500) }); S.local = r.ok; if (r.ok) { const st = await r.json(); S.liveBpm = st.player && st.player.bpm || 0; S.localSite = st.cloud && st.cloud.siteId || null; } } catch { S.local = false; }
   if (S.local) {
     $('backCtl').classList.remove('hidden'); $('fsBtn').classList.remove('hidden');
     $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
@@ -321,12 +325,56 @@ async function start() {
   loadAgent();
 }
 
+// ---------- MIEJSCA (Kościół / NPrecords…) ----------
+// Każde miejsce ma swoje lampy, sceny, wydarzenia i komputer. Typy lamp są wspólne.
+const bySite = (qb) => S.siteId ? qb.eq('site_id', S.siteId) : qb;
+const withSite = (o) => S.siteId ? Object.assign(o, { site_id: S.siteId }) : o;
+async function loadSites() {
+  const { data, error } = await sb.from('sites').select('*').order('sort').order('created_at');
+  if (error) { S.sites = null; S.siteId = null; $('siteSel').classList.add('hidden'); return; }   // baza bez miejsc (przed SQL 006)
+  S.sites = data;
+  const want = S.siteId || localStorage.getItem('siteId') || S.localSite;
+  S.siteId = (data.find(x => x.id === want) || data[0] || {}).id || null;
+  if (S.siteId) localStorage.setItem('siteId', S.siteId);
+  renderSites();
+}
+function renderSites() {
+  const sel = $('siteSel'); if (!S.sites) return;
+  sel.classList.remove('hidden');
+  sel.innerHTML = S.sites.map(x => `<option value="${x.id}" ${x.id === S.siteId ? 'selected' : ''}>📍 ${esc(x.name)}</option>`).join('')
+    + '<option value="__new">＋ Nowe miejsce…</option><option value="__ren">✎ Zmień nazwę tego miejsca…</option>';
+}
+async function switchSite(id) {
+  if (S.dirtyScene && !confirm('Bieżąca scena ma niezapisane zmiany. Przełączyć miejsce mimo to?')) return renderSites();
+  S.siteId = id; localStorage.setItem('siteId', id);
+  S.sceneId = null; S.eventId = null; S.typeId = S.typeId; S.sel = new Set(); S.dirtyScene = false; S.changedSincePub = false; S.blockSel = null; S.eventFilter = '';
+  renderSites(); await loadAll(); loadAgent();
+  toast('Miejsce: ' + (S.sites.find(x => x.id === id) || {}).name);
+}
+$('siteSel').onchange = async (e) => {
+  const v = e.target.value;
+  if (v === '__new') {
+    const name = (prompt('Nazwa nowego miejsca (np. NPrecords):') || '').trim();
+    if (!name) return renderSites();
+    const rows = await q(sb.from('sites').insert({ name, sort: S.sites.length }).select(), 'nowe miejsce');
+    S.sites.push(rows[0]); return switchSite(rows[0].id);
+  }
+  if (v === '__ren') {
+    const cur = S.sites.find(x => x.id === S.siteId);
+    const name = (prompt('Nowa nazwa miejsca:', cur ? cur.name : '') || '').trim();
+    if (name && cur) { await q(sb.from('sites').update({ name }).eq('id', cur.id), 'zmiana nazwy'); cur.name = name; }
+    return renderSites();
+  }
+  switchSite(v);
+};
+
 async function loadAll() {
+  if (S.sites === undefined) await loadSites();
   S.types = await q(sb.from('fixture_types').select('*').order('created_at'), 'typy');
-  S.fixtures = await q(sb.from('fixtures').select('*').order('sort').order('address'), 'lampy');
-  S.scenes = await q(sb.from('scenes').select('*').order('sort').order('created_at'), 'sceny');
-  S.events = await q(sb.from('events').select('*').order('sort').order('created_at'), 'wydarzenia');
-  const pubs = await q(sb.from('publications').select('id,created_at').order('id', { ascending:false }).limit(1), 'publikacje');
+  S.fixtures = await q(bySite(sb.from('fixtures').select('*')).order('sort').order('address'), 'lampy');
+  S.scenes = await q(bySite(sb.from('scenes').select('*')).order('sort').order('created_at'), 'sceny');
+  S.events = await q(bySite(sb.from('events').select('*')).order('sort').order('created_at'), 'wydarzenia');
+  const pubs = await q(bySite(sb.from('publications').select('id,created_at')).order('id', { ascending:false }).limit(1), 'publikacje');
   S.lastPub = pubs[0] || null;
   renderPubStatus(); renderSceneFilter(); renderSceneList(); renderSceneEditor();
   renderEventList(); renderEventEditor(); renderFixtures(); renderTypeList(); renderTypeEditor();
@@ -360,10 +408,10 @@ $('publishBtn').onclick = async () => {
     scenes: S.scenes.map(({ id, event_id, name, fade_ms, data, sort }) => ({ id, event_id, name, fade_ms, data, sort })),
     events: S.events.map(({ id, name, color, sort, schedule }) => ({ id, name, color, sort, schedule: schedule || [] }))
   };
-  const rows = await q(sb.from('publications').insert({ snapshot }).select('id,created_at'), 'publikacja');
+  const rows = await q(sb.from('publications').insert(withSite({ snapshot })).select('id,created_at'), 'publikacja');
   S.lastPub = rows[0]; S.changedSincePub = false; renderPubStatus();
-  await sb.from('publications').delete().lt('id', S.lastPub.id - 30);
-  toast('Opublikowano ✓ — komputer w kościele pobierze to w kilkanaście sekund');
+  await bySite(sb.from('publications').delete().lt('id', S.lastPub.id - 30));
+  toast('Opublikowano ✓ — komputer na miejscu pobierze to w kilkanaście sekund');
 };
 
 // =====================================================================
@@ -445,7 +493,7 @@ async function moveScene(i, dir) {
 
 $('newScene').onclick = async () => {
   const name = prompt('Nazwa nowej sceny:', 'Nowa scena'); if (!name) return;
-  const rows = await q(sb.from('scenes').insert({ name, fade_ms: 2000, data: {}, sort: visibleScenes().length, event_id: sceneFilterId() }).select(), 'nowa scena');
+  const rows = await q(sb.from('scenes').insert(withSite({ name, fade_ms: 2000, data: {}, sort: visibleScenes().length, event_id: sceneFilterId() })).select(), 'nowa scena');
   S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged();
   renderSceneList(); renderSceneEditor();
 };
@@ -523,7 +571,7 @@ function renderSceneEditor() {
     </div>
     <div class="plan" id="plan"></div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      ${S.local ? `<button class="toggle ${S.live ? 'on' : ''}" id="liveT" aria-label="Pokazuj na żywo"></button><span class="muted" style="font-size:14px">Pokazuj na żywo w kościele, gdy edytuję <span class="muted2">(nie działa w trakcie nabożeństwa)</span></span>`
+      ${S.local && (!S.localSite || S.localSite === S.siteId) ? `<button class="toggle ${S.live ? 'on' : ''}" id="liveT" aria-label="Pokazuj na żywo"></button><span class="muted" style="font-size:14px">Pokazuj na żywo w kościele, gdy edytuję <span class="muted2">(nie działa w trakcie nabożeństwa)</span></span>`
         : `<span class="hint">Podgląd na żywo na lampach działa, gdy otworzysz panel na komputerze w kościele.</span>`}
       <span style="margin-left:auto;display:flex;gap:8px">
         <button class="small" id="scDup">Duplikuj</button>
@@ -547,7 +595,7 @@ function renderSceneEditor() {
   });
   if ($('liveT')) $('liveT').onclick = () => setLive(!S.live);
   $('scDup').onclick = async () => {
-    const rows = await q(sb.from('scenes').insert({ name: draft.name + ' (kopia)', fade_ms: draft.fade_ms, data: draft.data, sort: visibleScenes().length, event_id: draft.event_id || null }).select(), 'duplikat');
+    const rows = await q(sb.from('scenes').insert(withSite({ name: draft.name + ' (kopia)', fade_ms: draft.fade_ms, data: draft.data, sort: visibleScenes().length, event_id: draft.event_id || null })).select(), 'duplikat');
     S.scenes.push(rows[0]); S.sceneId = rows[0].id; S.dirtyScene = false; markChanged(); renderSceneList(); renderSceneEditor();
   };
   $('scDel').onclick = async () => {
@@ -1049,7 +1097,7 @@ function renderEventEditor() {
 $('newEvent').onclick = async () => {
   const name = prompt('Nazwa wydarzenia (np. Młodzieżówka):', ''); if (!name) return;
   const colors = ['#22c55e', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444'];
-  const rows = await q(sb.from('events').insert({ name, color: colors[S.events.length % colors.length], sort: S.events.length + 1 }).select(), 'nowe wydarzenie');
+  const rows = await q(sb.from('events').insert(withSite({ name, color: colors[S.events.length % colors.length], sort: S.events.length + 1 })).select(), 'nowe wydarzenie');
   S.events.push(rows[0]); S.eventId = rows[0].id; evDraft = null; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter();
 };
 
@@ -1218,7 +1266,7 @@ $('addFixture').onclick = async () => {
   const typeId = last ? last.type_id : S.types[0].id;
   const addr = firstFree(typeId, S.fixtures);
   if (addr === null) return toast('Brakuje wolnych kanałów DMX (max 512)');
-  const rows = await q(sb.from('fixtures').insert({ name: 'Nowa lampa', type_id: typeId, grp: last ? last.grp : null, address: addr, sort: S.fixtures.length + 1 }).select(), 'nowa lampa');
+  const rows = await q(sb.from('fixtures').insert(withSite({ name: 'Nowa lampa', type_id: typeId, grp: last ? last.grp : null, address: addr, sort: S.fixtures.length + 1 })).select(), 'nowa lampa');
   S.fixtures.push(rows[0]); markChanged(); renderFixtures();
 };
 
