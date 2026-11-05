@@ -8,16 +8,69 @@
     return (snapshot.types || []).find(t => t.id === fixture.type_id) || { channels: [] };
   }
 
+  // ---------- GŁOWY (pan / tilt) ----------
+  // W scenie zapisujemy położenie "logiczne" (0..1). Przy wysyłaniu do lampy uwzględniamy
+  // ustawienia lampy: fixture.opts = { invPan, invTilt, positions: { "Ołtarz": [pan, tilt] } }.
+  function ptChannels(type) {
+    const r = {};
+    type.channels.forEach((c, i) => { if (['pan', 'pan_fine', 'tilt', 'tilt_fine'].includes(c.kind) && r[c.kind] === undefined) r[c.kind] = i; });
+    return r;
+  }
+  function isHead(type) { const p = ptChannels(type); return p.pan !== undefined || p.tilt !== undefined; }
+  // odczyt położenia 0..1 z wartości kanałów lampy (ch = tablica wartości od adresu lampy)
+  function readPT(pt, ch) {
+    const rd = (hi, lo) => hi === undefined ? null : ((ch[hi] || 0) * 256 + (lo === undefined ? 0 : (ch[lo] || 0))) / (lo === undefined ? 255 * 256 : 65535);
+    return [rd(pt.pan, pt.pan_fine), rd(pt.tilt, pt.tilt_fine)];
+  }
+  // zapis położenia 0..1 do tablicy (base = przesunięcie w tablicy)
+  function writePT(pt, arr, base, pan, tilt) {
+    const wr = (hi, lo, v) => {
+      if (hi === undefined || v === null || v === undefined) return;
+      v = Math.max(0, Math.min(1, v));
+      if (lo === undefined) { arr[base + hi] = Math.round(v * 255); return; }
+      const w = Math.round(v * 65535); arr[base + hi] = w >> 8; if (base + lo < 512) arr[base + lo] = w & 255;
+    };
+    wr(pt.pan, pt.pan_fine, pan); wr(pt.tilt, pt.tilt_fine, tilt);
+  }
+  function headPos(fixture, entry, type) {
+    const pt = ptChannels(type);
+    let [pan, tilt] = readPT(pt, (entry && entry.ch) || []);
+    const o = fixture.opts || {};
+    const saved = entry && entry.pos && o.positions && o.positions[entry.pos];
+    if (saved) { pan = saved[0]; tilt = saved[1]; }   // zapisana pozycja (np. "Ołtarz") — zmiana pozycji zmienia wszystkie sceny
+    return { pt, pan, tilt };
+  }
+  // pary kanałów 16-bit (pan + pan dokładnie), żeby przejście scen płynęło bez drgań
+  function finePairs(snapshot) {
+    const out = [];
+    for (const f of (snapshot && snapshot.fixtures) || []) {
+      const pt = ptChannels(typeOf(snapshot, f)); const b = f.address - 1;
+      if (pt.pan !== undefined && pt.pan_fine !== undefined) out.push([b + pt.pan, b + pt.pan_fine]);
+      if (pt.tilt !== undefined && pt.tilt_fine !== undefined) out.push([b + pt.tilt, b + pt.tilt_fine]);
+    }
+    return out.filter(([h, l]) => h >= 0 && h < 512 && l >= 0 && l < 512);
+  }
+  const physical = (o, pan, tilt) => [pan === null ? null : (o.invPan ? 1 - pan : pan), tilt === null ? null : (o.invTilt ? 1 - tilt : tilt)];
+
   // Zwraca tablicę 512 wartości (kanał 1 = indeks 0)
   function sceneToChannels(snapshot, scene) {
     const out = new Array(512).fill(0);
     if (!scene) return out;
     for (const f of snapshot.fixtures || []) {
       const t = typeOf(snapshot, f);
-      const ch = (scene.data && scene.data[f.id] && scene.data[f.id].ch) || [];
+      const e = scene.data && scene.data[f.id];
+      const ch = (e && e.ch) || [];
       for (let i = 0; i < t.channels.length; i++) {
         const idx = f.address - 1 + i;
-        if (idx >= 0 && idx < 512) out[idx] = clamp(ch[i] || 0);
+        const v = ch[i] === undefined || ch[i] === null ? (t.channels[i].def || 0) : ch[i];
+        if (idx >= 0 && idx < 512) out[idx] = clamp(v);
+      }
+      if (isHead(t) && e) {
+        const h = headPos(f, e, t);
+        const [pp, tt] = physical(f.opts || {}, h.pan, h.tilt);
+        const tmp = out.slice(f.address - 1, f.address - 1 + t.channels.length);
+        writePT(h.pt, tmp, 0, pp, tt);
+        tmp.forEach((v, i) => { const idx = f.address - 1 + i; if (idx >= 0 && idx < 512) out[idx] = v; });
       }
     }
     return out;
@@ -54,7 +107,16 @@
     });
     const segs = Math.max(1, n);
     r = r / segs; g = g / segs; b = b / segs;
-    if (n === 0 && d !== null) { r = g = b = d; d = null; } // sam dimmer = biały
+    if (n === 0 && d !== null) {
+      // sam dimmer = biały; z kołem kolorów — kolor z koła
+      let wc = [255, 255, 255];
+      type.channels.forEach((c, i) => {
+        if (c.kind !== 'colorwheel' || !Array.isArray(c.caps)) return;
+        const v = ch[i] || 0; const cap = c.caps.find(k => v >= k.min && v <= k.max);
+        if (cap && cap.color) wc = hexRgb(cap.color);
+      });
+      r = wc[0] * d / 255; g = wc[1] * d / 255; b = wc[2] * d / 255; d = null;
+    }
     r = Math.min(255, r + w); g = Math.min(255, g + w); b = Math.min(255, b + w);
     if (d !== null) { r = r * d / 255; g = g * d / 255; b = b * d / 255; }
     return [Math.round(r), Math.round(g), Math.round(b)];
@@ -69,15 +131,19 @@
     candle: 'Świeczki', rainbow: 'Tęcza', ocean: 'Fale morskie', aurora: 'Zorza', sunrise: 'Wschód / zachód słońca',
     chase: 'Pościg', bounce: 'Odbijanie', center: 'Od środka', alternate: 'Na zmianę', randomcolor: 'Losowe kolory',
     sparkle: 'Iskrzenie', flash: 'Błysk i wygaszanie', meter: 'Ładowanie', strobe: 'Strobo',
-    sound: 'Muzyka — pulsowanie', soundbar: 'Muzyka — słupek'
+    sound: 'Muzyka — pulsowanie', soundbar: 'Muzyka — słupek',
+    circle: 'Koło', eight: 'Ósemka', sway: 'Lewo – prawo', nod: 'Góra – dół', search: 'Szukanie'
   };
+  // Animacje ruchu głów (działają tylko na lampach z pan/tilt)
+  const MOVE = { circle: 1, eight: 1, sway: 1, nod: 1, search: 1 };
   EFFECTS.palette = 'Przejście kolorów (paleta)';
   // Animacje (ruch i jasność) — do wyboru w panelu w sekcji "Animacja".
   // Efekty kolorowe (tęcza, gradient, zorza…) są teraz w sekcji "Kolor" jako palety; stare sceny z nimi nadal działają.
   const EFFECT_GROUPS = [
     ['Spokojne', ['breathe', 'wave', 'candle', 'sunrise']],
     ['Dynamiczne', ['chase', 'bounce', 'center', 'alternate', 'sparkle', 'flash', 'meter', 'strobe']],
-    ['Na żywo (mikrofon)', ['sound', 'soundbar']]
+    ['Na żywo (mikrofon)', ['sound', 'soundbar']],
+    ['Ruch głów', ['circle', 'eight', 'sway', 'nod', 'search']]
   ];
   const COLOR_FX = { rainbow: 1, colorwave: 1, gradient: 1, aurora: 1, randomcolor: 1, ocean: 1, palette: 1 };
 
@@ -258,6 +324,7 @@
         sp.min = Math.min(sp.min, x - PANEL_W / 2); sp.max = Math.max(sp.max, x + PANEL_W / 2);
       }
     }
+    const moveIdx = {};
     fixtures.forEach((f, fi) => {
       const e = scene.data[f.id]; if (!e) return;
       const list = [e.cfx, e.fx, e.fx2].filter(validFx);   // najpierw kolor, potem animacje
@@ -265,6 +332,9 @@
       const type = typeOf(snapshot, f); const L = layout(type);
       const base = f.address - 1;
       const fx0 = Number(f.pos_x) || 0;
+      // ruch głów
+      const moves = list.filter(fx => MOVE[fx.type]);
+      if (moves.length && isHead(type)) applyMove(f, type, moves, out, tMs, ctx, weight, fi, span, moveIdx, done);
       const units = L.segs.length ? L.segs : [null];
       const n = units.length;
       units.forEach((sg, i) => {
@@ -308,6 +378,44 @@
     return out;
   }
 
+  function applyMove(f, type, moves, out, tMs, ctx, weight, fi, span, moveIdx, done) {
+    const pt = ptChannels(type); const base = f.address - 1; const o = f.opts || {};
+    const hiIdx = [pt.pan, pt.tilt].filter(x => x !== undefined).map(x => base + x);
+    if (!hiIdx.length || hiIdx.some(x => x < 0 || x > 511 || done[x])) return;
+    // odczyt fizycznej pozycji → logiczna
+    const cur = out.slice(base, base + type.channels.length);
+    let [pan, tilt] = readPT(pt, cur);
+    if (pan !== null && o.invPan) pan = 1 - pan;
+    if (tilt !== null && o.invTilt) tilt = 1 - tilt;
+    for (const fx of moves) {
+      const k = moveIdx[fx.type] = (moveIdx[fx.type] || 0) + 1;     // która to głowa z tym ruchem (1, 2, …)
+      const depth = c01((fx.depth === undefined ? 60 : Number(fx.depth)) / 100) * weight;
+      const amp = 0.15 * depth;                                       // "mocno" = ±15% zakresu obrotu
+      let period = Math.max(0.5, Number(fx.period) || 4) * 1.5;       // ruch wolniej niż światło
+      let t = tMs / 1000;
+      if (fx.sync && ctx.bpm > 0) { period = beatsFor(Number(fx.period) || 4) * 2 * 60 / ctx.bpm; t = (tMs - (ctx.beatOrigin || 0)) / 1000; }
+      const sp = fx.across ? span[fx.type] : null;
+      const pos = sp && sp.max > sp.min ? ((Number(f.pos_x) || 0) - sp.min) / (sp.max - sp.min) : 0;
+      const dir = fx.reverse ? -1 : 1;
+      const ph = 2 * Math.PI * (dir * t / period - pos * 0.5);
+      let dp = 0, dt = 0;
+      switch (fx.type) {
+        case 'circle': dp = Math.sin(ph); dt = Math.cos(ph); break;
+        case 'eight': dp = Math.sin(ph); dt = 0.6 * Math.sin(2 * ph); break;
+        case 'sway': dp = Math.sin(ph); break;
+        case 'nod': dt = Math.sin(ph); break;
+        case 'search': { const sd = (f.address * 31) | 0; dp = 2 * smoothNoise(sd, t / period) - 1; dt = 2 * smoothNoise(sd + 7, t / period) - 1; break; }
+      }
+      if (fx.mirror && k % 2 === 0) dp = -dp;                        // lustrzane odbicie co drugiej głowy
+      if (pan !== null) pan = c01(pan + dp * amp);
+      if (tilt !== null) tilt = c01(tilt + dt * amp);
+    }
+    const [pp, tt] = physical(o, pan, tilt);
+    writePT(pt, cur, 0, pp, tt);
+    cur.forEach((v, i) => { const idx = base + i; if (idx >= 0 && idx < 512) out[idx] = v; });
+    hiIdx.forEach(x => { done[x] = 1; });
+  }
+
   function hasEffects(scene) {
     return !!(scene && scene.data && Object.values(scene.data).some(e => e && (validFx(e.cfx) || validFx(e.fx) || validFx(e.fx2))));
   }
@@ -318,7 +426,7 @@
     return !!(scene && scene.data && Object.values(scene.data).some(e => e && [e.cfx, e.fx, e.fx2].some(f => validFx(f) && f.sync)));
   }
 
-  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, usesSound, usesBeat, layout, segPos, EFFECTS, EFFECT_GROUPS, NEEDS_C2, NO_TEMPO, beatsFor, PALETTES, PAL_MODES, COLOR_FX, paletteOf };
+  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, usesSound, usesBeat, layout, segPos, EFFECTS, EFFECT_GROUPS, MOVE, isHead, finePairs, ptChannels, readPT, writePT, headPos, hexRgb, NEEDS_C2, NO_TEMPO, beatsFor, PALETTES, PAL_MODES, COLOR_FX, paletteOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(typeof window !== 'undefined' ? window : globalThis);

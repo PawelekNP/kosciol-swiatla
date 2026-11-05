@@ -60,6 +60,16 @@
   .ctabs button { flex: 1; padding: 10px 8px; border: none; background: none; color: var(--dim); font-size: 14px; }
   .ctabs button.sel { background: var(--hover); color: var(--text); font-weight: 600; }
   .seg3.four button { padding: 10px 4px; font-size: 13px; }
+  .ptpad { position: relative; height: 210px; border-radius: 12px; background: #12151b; border: 1px solid var(--line2); touch-action: none; cursor: crosshair; overflow: hidden;
+    background-image: linear-gradient(#ffffff0d 1px, transparent 1px), linear-gradient(90deg, #ffffff0d 1px, transparent 1px); background-size: 25% 25%; }
+  .ptpad b { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; background: #f5c542aa; font-size: 10px; display: flex; align-items: center; justify-content: center; color: #111; pointer-events: none; }
+  .ptpad .lbl { position: absolute; font-size: 11px; color: var(--dim2); pointer-events: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips .chip { display: inline-flex; align-items: center; gap: 6px; }
+  .wheel { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line2); background: var(--card); font-size: 13px; color: var(--text); }
+  .wheel.sel { border: 2px solid var(--ok); padding: 5px 9px; }
+  .wheel i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1px solid #0006; }
+  button.small.sel { background: var(--ok-bg, #142019); border-color: var(--ok, #3fb950); color: #7ee08f; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .grid2 .btn { height: 48px; font-size: 14px; }
   .ctrl { display: grid; grid-template-columns: 100px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; }
@@ -187,12 +197,14 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.14.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
   ['dimmer','Jasność'],['red','Czerwony'],['green','Zielony'],['blue','Niebieski'],['white','Biały'],
-  ['amber','Bursztyn'],['uv','UV'],['strobe','Strobo'],['pan','Pan (obrót)'],['tilt','Tilt (pochylenie)'],['other','Inny']
+  ['amber','Bursztyn'],['uv','UV'],['strobe','Strobo'],['shutter','Migawka (otwarta/zamknięta)'],
+  ['pan','Pan (obrót)'],['pan_fine','Pan dokładnie (16-bit)'],['tilt','Tilt (pochylenie)'],['tilt_fine','Tilt dokładnie (16-bit)'],
+  ['ptspeed','Prędkość ruchu'],['colorwheel','Koło kolorów'],['gobo','Gobo (wzór)'],['other','Inny']
 ];
 const KIND_NAME = Object.fromEntries(KINDS);
 const PALETTE = [
@@ -283,7 +295,7 @@ $('publishBtn').onclick = async () => {
   const snapshot = {
     published_at: new Date().toISOString(),
     types: S.types.map(({ id, name, channels, layout }) => ({ id, name, channels, layout: layout || null })),
-    fixtures: S.fixtures.map(({ id, name, type_id, address, grp, pos_x, pos_y, sort }) => ({ id, name, type_id, address, grp, pos_x, pos_y, sort })),
+    fixtures: S.fixtures.map(({ id, name, type_id, address, grp, pos_x, pos_y, sort, opts }) => ({ id, name, type_id, address, grp, pos_x, pos_y, sort, opts: opts || null })),
     scenes: S.scenes.map(({ id, event_id, name, fade_ms, data, sort }) => ({ id, event_id, name, fade_ms, data, sort })),
     events: S.events.map(({ id, name, color, sort, schedule }) => ({ id, name, color, sort, schedule: schedule || [] }))
   };
@@ -297,14 +309,16 @@ $('publishBtn').onclick = async () => {
 //  ANALIZA LAMP
 // =====================================================================
 function analyze(type) {
-  const segs = {}; let dimmer = -1; const others = [];
+  const segs = {}; let dimmer = -1; const others = [], wheels = [];
   type.channels.forEach((c, i) => {
     if (['red','green','blue'].includes(c.kind)) { const s = c.segment || 1; segs[s] = segs[s] || {}; segs[s][c.kind] = i; }
     else if (c.kind === 'dimmer' && dimmer < 0) dimmer = i;
+    else if (['pan', 'pan_fine', 'tilt', 'tilt_fine'].includes(c.kind)) {}
+    else if (['colorwheel', 'gobo'].includes(c.kind) && Array.isArray(c.caps) && c.caps.length) wheels.push(i);
     else others.push(i);
   });
   const segList = Object.keys(segs).sort((a,b) => a-b).map(k => segs[k]);
-  return { segs: segList, dimmer, others, hasColor: segList.length > 0 };
+  return { segs: segList, dimmer, others, wheels, hasColor: segList.length > 0, head: Render.isHead(type) };
 }
 function fixtureShape(f) { const a = analyze(typeById(f.type_id)); return a.segs.length > 1 ? 'segs' : a.hasColor ? 'one' : 'round'; }
 
@@ -380,7 +394,7 @@ let draft = null;
 function entryOf(f) {
   const type = typeById(f.type_id); const a = analyze(type); const n = type.channels.length;
   const e = draft.data[f.id] = draft.data[f.id] || {};
-  e.ch = (e.ch || []).slice(0, n); while (e.ch.length < n) e.ch.push(0);
+  e.ch = (e.ch || []).slice(0, n); while (e.ch.length < n) { const c = type.channels[e.ch.length]; e.ch.push(c.def || (c.kind === 'pan' || c.kind === 'tilt' ? 128 : 0)); }
   e.ui = e.ui || {};
   if (e.ui.bright === undefined) e.ui.bright = guessBright(a, e.ch);
   if (!e.ui.color) e.ui.color = guessColor(a, e.ch);
@@ -593,10 +607,103 @@ function fxSettings(key, fx, many) {
     ${noTempo ? '' : `<div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">${tempoName}</span><div class="seg3" style="flex:1">${tempoLbl.map(([n, v]) => `<button data-k="${key}" data-tempo="${v}" class="${Math.abs((fx.period || 4) - v) < 0.01 ? 'sel' : ''}">${n}</button>`).join('')}</div></div>`}
     <div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">Siła</span><div class="seg3" style="flex:1">${STRENGTH.map(([n, v]) => `<button data-k="${key}" data-str="${v}" class="${(fx.depth ?? 60) === v ? 'sel' : ''}">${n}</button>`).join('')}</div></div>
     ${noTempo || fx.type === 'sunrise' ? '' : `<div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.sync ? 'on' : ''}" data-k="${key}" data-flag="sync" aria-label="W rytm muzyki"></button><span class="muted" style="font-size:14px">w rytm muzyki (przycisk TAP)</span></div>`}
-    <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.across ? 'on' : ''}" data-k="${key}" data-flag="across" aria-label="Przez wszystkie lampy"></button><span class="muted" style="font-size:14px">przez wszystkie zaznaczone lampy</span></div>
+    <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.across ? 'on' : ''}" data-k="${key}" data-flag="across" aria-label="Przez wszystkie lampy"></button><span class="muted" style="font-size:14px">${Render.MOVE[fx.type] ? 'po kolei (każda głowa trochę później)' : 'przez wszystkie zaznaczone lampy'}</span></div>
+    ${Render.MOVE[fx.type] ? `<div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.mirror ? 'on' : ''}" data-k="${key}" data-flag="mirror" aria-label="Lustrzanie"></button><span class="muted" style="font-size:14px">lustrzanie (co druga głowa w przeciwną stronę)</span></div>` : ''}
     <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.reverse ? 'on' : ''}" data-k="${key}" data-flag="reverse" aria-label="W drugą stronę"></button><span class="muted" style="font-size:14px">w drugą stronę</span></div>
+    ${Render.MOVE[fx.type] ? '<div class="hint">Głowa krąży wokół ustawionej pozycji. „Siła” = jak szeroko.</div>' : ''}
   </div>`;
 }
+// ---------- GŁOWY: pozycja ----------
+function headInfo(f) { const t = typeById(f.type_id); return Object.assign({ t }, Render.headPos(f, entryOf(f), t)); }
+function posNames(heads) { return [...new Set(heads.flatMap(f => Object.keys((f.opts && f.opts.positions) || {})))]; }
+function headSection(heads) {
+  const names = posNames(heads);
+  return `<section><h2>Gdzie świeci <span class="muted" style="font-weight:500;font-size:13px">— głowy</span></h2>
+    ${names.length ? `<div class="chips" style="margin-bottom:10px">${names.map(n => `<span class="chip ${heads.every(f => entryOf(f).pos === n) ? 'sel' : ''}" data-posn="${esc(n)}" role="button" tabindex="0">${esc(n)}<button class="small" data-posdel="${esc(n)}" aria-label="Usuń pozycję ${esc(n)}" style="padding:0 4px;border:none;background:none;color:var(--dim)">✕</button></span>`).join('')}</div>` : ''}
+    <div class="ptpad" id="ptpad" aria-label="Pole celowania głów"><span class="lbl" style="left:8px;top:6px">↑ pochylenie</span><span class="lbl" style="right:8px;bottom:6px">obrót →</span>${heads.map((f, i) => `<b data-hd="${f.id}">${i + 1}</b>`).join('')}</div>
+    <div class="hint" style="margin-top:6px">${heads.length > 1 ? 'Przesuwasz zaznaczone głowy razem (każda zachowuje swoje ustawienie). Żeby ustawić jedną — dotknij jej na planie.' : 'Dotknij albo przeciągnij — głowa wyceluje w to miejsce.'}</div>
+    <div style="display:flex;gap:6px;margin-top:8px;align-items:center">
+      <span class="muted" style="font-size:13px">Dokładnie:</span>
+      <button class="btn" data-nudge="-1,0" style="height:38px" aria-label="W lewo">←</button><button class="btn" data-nudge="1,0" style="height:38px" aria-label="W prawo">→</button>
+      <button class="btn" data-nudge="0,-1" style="height:38px" aria-label="W górę">↑</button><button class="btn" data-nudge="0,1" style="height:38px" aria-label="W dół">↓</button>
+    </div>
+    <button class="btn" id="posSave" style="height:44px;width:100%;margin-top:8px">＋ Zapisz to miejsce jako pozycję (np. „Ołtarz”)</button>
+  </section>`;
+}
+function drawPad() {
+  const pad = $('ptpad'); if (!pad) return;
+  pad.querySelectorAll('b[data-hd]').forEach(b => {
+    const f = S.fixtures.find(x => x.id === b.dataset.hd); if (!f) return;
+    const h = headInfo(f);
+    b.style.left = ((h.pan ?? 0.5) * 100) + '%'; b.style.top = ((h.tilt ?? 0.5) * 100) + '%';
+  });
+}
+function setHead(f, pan, tilt) {
+  const e = entryOf(f); const h = headInfo(f);
+  Render.writePT(h.pt, e.ch, 0, pan, tilt); delete e.pos;
+}
+function bindHeads(heads) {
+  const pad = $('ptpad'); if (!pad) return;
+  drawPad();
+  let start = null;
+  const at = (ev) => { const r = pad.getBoundingClientRect(); return [Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))]; };
+  const apply = (ev) => {
+    const [x, y] = at(ev);
+    if (heads.length === 1) setHead(heads[0], x, y);
+    else start.from.forEach(([f, p0, t0]) => setHead(f, p0 === null ? null : p0 + x - start.x, t0 === null ? null : t0 + y - start.y));
+    drawPad(); drawColors(); setDirty();
+  };
+  pad.addEventListener('pointerdown', ev => {
+    pad.setPointerCapture(ev.pointerId);
+    const [x, y] = at(ev);
+    start = { x, y, from: heads.map(f => { const h = headInfo(f); return [f, h.pan, h.tilt]; }) };
+    if (heads.length === 1) apply(ev);
+  });
+  pad.addEventListener('pointermove', ev => { if (start && pad.hasPointerCapture(ev.pointerId)) apply(ev); });
+  pad.addEventListener('pointerup', () => { start = null; renderInspector(); });
+  document.querySelectorAll('[data-nudge]').forEach(b => b.onclick = () => {
+    const [dx, dy] = b.dataset.nudge.split(',').map(Number);
+    heads.forEach(f => { const h = headInfo(f); setHead(f, h.pan === null ? null : h.pan + dx * 0.004, h.tilt === null ? null : h.tilt + dy * 0.004); });
+    drawPad(); drawColors(); setDirty(); renderInspector();
+  });
+  document.querySelectorAll('[data-posn]').forEach(c => c.onclick = (ev) => {
+    if (ev.target.closest('[data-posdel]')) return;
+    const n = c.dataset.posn;
+    heads.forEach(f => { const p = f.opts && f.opts.positions && f.opts.positions[n]; if (p) { setHead(f, p[0], p[1]); entryOf(f).pos = n; } });
+    drawColors(); setDirty(); renderInspector();
+  });
+  document.querySelectorAll('[data-posdel]').forEach(b => b.onclick = async () => {
+    const n = b.dataset.posdel;
+    if (!confirm(`Usunąć pozycję „${n}” z zaznaczonych głów? Sceny, które jej używają, zostaną w ostatnim ustawieniu.`)) return;
+    for (const f of heads) { if (f.opts && f.opts.positions && f.opts.positions[n]) { delete f.opts.positions[n]; await saveOpts(f); } }
+    renderInspector();
+  });
+  $('posSave').onclick = async () => {
+    const n = (prompt('Nazwa pozycji (np. Ołtarz, Kaznodzieja, Zespół, Sala):') || '').trim(); if (!n) return;
+    for (const f of heads) {
+      const h = headInfo(f);
+      f.opts = f.opts || {}; f.opts.positions = f.opts.positions || {};
+      f.opts.positions[n] = [h.pan ?? 0.5, h.tilt ?? 0.5];
+      entryOf(f).pos = n;
+      await saveOpts(f);
+    }
+    setDirty(); renderInspector(); toast(`Zapisano pozycję „${n}” — użyjesz jej w każdej scenie`);
+  };
+}
+async function saveOpts(f) {
+  await q(sb.from('fixtures').update({ opts: f.opts || {} }).eq('id', f.id), 'ustawienia głowy (czy uruchomiłeś SQL 004?)');
+  markChanged();
+}
+// koło kolorów / gobo — gotowe pozycje do kliknięcia
+function wheelSection(fs) {
+  const t = typeById(fs[0].type_id); const a = analyze(t);
+  if (!a.wheels.length) return '';
+  const same = fs.filter(f => f.type_id === fs[0].type_id); const e = entryOf(same[0]);
+  return a.wheels.map(i => { const c = t.channels[i];
+    return `<section><h2>${c.kind === 'gobo' ? 'Gobo (wzór)' : 'Koło kolorów'}</h2><div class="chips">${c.caps.map((k, j) =>
+      `<button class="wheel ${e.ch[i] >= k.min && e.ch[i] <= k.max ? 'sel' : ''}" data-wh="${i}:${j}">${k.color ? `<i style="background:${k.color}"></i>` : ''}${esc(k.name || (k.min + '–' + k.max))}</button>`).join('')}</div></section>`; }).join('');
+}
+
 // Kolor → Przejścia kolorów: gotowe palety + sposób ruchu
 function palSection(c) {
   const grad = (cols) => `linear-gradient(90deg, ${cols.join(', ')})`;
@@ -626,6 +733,7 @@ function renderInspector() {
   if (!draft || !fs.length) { box.innerHTML = '<div class="hint">Zaznacz lampę na planie.</div>'; return; }
   const first = entryOf(fs[0]); const ui = first.ui; const fx = first.fx;
   const ctab = first.cfx || S.colorTab === 'pal' ? 'pal' : 'one';
+  const heads = fs.filter(f => Render.isHead(typeById(f.type_id)));
   const anyColor = fs.some(f => analyze(typeById(f.type_id)).hasColor);
   const single = fs.length === 1 ? fs[0] : null;
   const sa = single ? analyze(typeById(single.type_id)) : null;
@@ -646,9 +754,11 @@ function renderInspector() {
     </section>` : ''}
     <section><div style="display:flex;justify-content:space-between;font-size:14px"><span class="muted" style="font-weight:600">Jasność</span><span style="font-weight:700" id="brV">${ui.bright}%</span></div>
       <input type="range" class="range" id="bright" min="0" max="100" value="${ui.bright}" aria-label="Jasność"></section>
+    ${heads.length ? headSection(heads) : ''}
+    ${wheelSection(fs)}
     <section><h2>Animacja <span class="muted" style="font-weight:500;font-size:13px">— ruch i jasność</span></h2>
       <div class="grid2"><button class="btn ${!fx ? 'sel' : ''}" data-fx="">Brak</button></div>
-      ${Render.EFFECT_GROUPS.map(([g, list]) => `<div class="hint" style="margin:10px 0 6px">${g}</div><div class="grid2">${list.map(k => `<button class="btn ${(fx ? fx.type : '') === k ? 'sel' : ''}" data-fx="${k}">${Render.EFFECTS[k]}</button>`).join('')}</div>`).join('')}
+      ${Render.EFFECT_GROUPS.filter(([g, list]) => heads.length || !list.some(k => Render.MOVE[k])).map(([g, list]) => `<div class="hint" style="margin:10px 0 6px">${g}</div><div class="grid2">${list.map(k => `<button class="btn ${(fx ? fx.type : '') === k ? 'sel' : ''}" data-fx="${k}">${Render.EFFECTS[k]}</button>`).join('')}</div>`).join('')}
       ${fxSettings('fx', fx)}
     </section>
     ${fx ? `<section><h2>Druga animacja</h2>
@@ -674,6 +784,11 @@ function renderInspector() {
     else e.fx = Object.assign({ period: 4, depth: 60, across: fs.length > 1, reverse: false }, fx || {}, e.fx || {}, { type: b.dataset.fx });
   }));
   const cur = { fx, fx2: first.fx2, cfx: first.cfx };
+  if (heads.length) bindHeads(heads);
+  box.querySelectorAll('[data-wh]').forEach(b => b.onclick = () => {
+    const [i, j] = b.dataset.wh.split(':').map(Number); const tp = typeById(fs[0].type_id); const k = tp.channels[i].caps[j];
+    changeSel((e, f) => { if (f.type_id === fs[0].type_id) e.ch[i] = Math.round((k.min + k.max) / 2); });
+  });
   box.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => {
     S.colorTab = b.dataset.ctab;
     if (b.dataset.ctab === 'one' && selFixtures().some(f => entryOf(f).cfx)) changeSel(e => { delete e.cfx; });
@@ -906,7 +1021,12 @@ function renderFixtures() {
       <td><input type="number" min="1" max="512" data-k="address" value="${f.address}"></td>
       <td class="hint" data-range>${f.address}–${f.address + Math.max(1, t.channels.length) - 1}</td>
       <td><input type="text" data-k="grp" value="${esc(f.grp || '')}" style="width:130px"></td>
-      <td class="row" style="flex-wrap:nowrap"><span class="hint" data-st style="width:80px"></span><button class="small danger" data-a="del" aria-label="Usuń lampę">🗑</button></td>`;
+      <td class="row" style="flex-wrap:nowrap">${Render.isHead(t) ? `<button class="small ${f.opts && f.opts.invPan ? 'sel' : ''}" data-inv="invPan" title="Odwróć obrót (np. głowa wisi tyłem)">↔ odwróć</button><button class="small ${f.opts && f.opts.invTilt ? 'sel' : ''}" data-inv="invTilt" title="Odwróć pochylenie (np. głowa wisi do góry nogami)">↕ odwróć</button>` : ''}<span class="hint" data-st style="width:80px"></span><button class="small danger" data-a="del" aria-label="Usuń lampę">🗑</button></td>`;
+    tr.querySelectorAll('[data-inv]').forEach(b => b.onclick = async () => {
+      f.opts = f.opts || {}; f.opts[b.dataset.inv] = !f.opts[b.dataset.inv];
+      b.classList.toggle('sel', f.opts[b.dataset.inv]);
+      await saveOpts(f); toast(f.opts[b.dataset.inv] ? 'Odwrócone' : 'Normalnie');
+    });
     // Zapis automatyczny: każda zmiana pola zapisuje się od razu (pola tekstowe — po wyjściu z pola albo Enter)
     const save = async () => {
       const upd = {
@@ -1060,7 +1180,7 @@ function renderTypeEditor() {
         <option value="snake" ${(typeDraft.layout || {}).order === 'snake' ? 'selected' : ''}>wężykiem (2. rząd od prawej)</option></select></label>
       <span class="hint">Potrzebne do efektów (fala). Np. panel 200W: 4 kolumny, 2 rzędy, wężykiem.</span>
     </div>
-    <table><thead><tr><th>#</th><th>Opis</th><th>Rodzaj</th><th>Segment</th><th></th></tr></thead><tbody id="tRows"></tbody></table>
+    <table><thead><tr><th>#</th><th>Opis</th><th>Rodzaj</th><th>Segment</th><th title="Wartość, gdy w scenie nic nie ustawiono — np. migawka otwarta = 255">Domyślnie</th><th></th></tr></thead><tbody id="tRows"></tbody></table>
     <div class="row" style="margin-top:10px">
       <button id="tAdd">＋ Kanał</button>
       <button id="tAddRgb">＋ Segmenty RGB…</button>
@@ -1073,10 +1193,23 @@ function renderTypeEditor() {
         <td><input type="text" value="${esc(c.label || '')}"></td>
         <td><select>${KINDS.map(([k, n]) => `<option value="${k}" ${k === c.kind ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
         <td><input type="number" min="1" max="64" value="${c.segment || ''}" style="width:70px"></td>
-        <td class="row" style="flex-wrap:nowrap"><button class="small" data-a="up">↑</button><button class="small danger" data-a="del">✕</button></td>`;
-      const [lbl, seg] = tr.querySelectorAll('input'); const kind = tr.querySelector('select');
+        <td><input type="number" min="0" max="255" value="${c.def ?? ''}" style="width:70px" aria-label="Wartość domyślna"></td>
+        <td class="row" style="flex-wrap:nowrap">${['colorwheel', 'gobo'].includes(c.kind) ? `<button class="small" data-a="caps" title="Pozycje koła">Pozycje (${(c.caps || []).length})</button>` : ''}<button class="small" data-a="up">↑</button><button class="small danger" data-a="del">✕</button></td>`;
+      const [lbl, seg, def] = tr.querySelectorAll('input'); const kind = tr.querySelector('select');
       lbl.oninput = () => c.label = lbl.value;
-      kind.onchange = () => c.kind = kind.value;
+      kind.onchange = () => { c.kind = kind.value; drawRows(); };
+      def.oninput = () => { if (def.value === '') delete c.def; else c.def = Math.max(0, Math.min(255, Number(def.value))); };
+      const capsBtn = tr.querySelector('[data-a=caps]');
+      if (capsBtn) capsBtn.onclick = () => {
+        const cur = (c.caps || []).map(k => `${k.min}-${k.max} ${k.name}${k.color ? ' ' + k.color : ''}`).join('\n');
+        const txt = prompt('Pozycje koła — każda w nowej linii albo po średniku:\nod-do Nazwa #kolor\nnp. 0-9 Biały #ffffff; 10-19 Czerwony #ff0000', cur.replace(/\n/g, '; '));
+        if (txt === null) return;
+        c.caps = txt.split(/[;\n]/).map(x => x.trim()).filter(Boolean).map(x => {
+          const m = x.match(/^(\d+)\s*-\s*(\d+)\s+(.*?)(\s+#[0-9a-f]{6})?$/i); if (!m) return null;
+          return { min: +m[1], max: +m[2], name: m[3].trim(), color: m[4] ? m[4].trim() : undefined };
+        }).filter(Boolean);
+        drawRows();
+      };
       seg.oninput = () => { c.segment = seg.value ? Number(seg.value) : undefined; };
       tr.querySelector('[data-a=del]').onclick = () => { typeDraft.channels.splice(i, 1); drawRows(); };
       tr.querySelector('[data-a=up]').onclick = () => { if (i) { [typeDraft.channels[i-1], typeDraft.channels[i]] = [typeDraft.channels[i], typeDraft.channels[i-1]]; drawRows(); } };
@@ -1093,7 +1226,7 @@ function renderTypeEditor() {
     drawRows();
   };
   $('tSave').onclick = async () => {
-    const channels = typeDraft.channels.map(c => { const o = { label: c.label || '', kind: c.kind }; if (c.segment) o.segment = c.segment; return o; });
+    const channels = typeDraft.channels.map(c => { const o = { label: c.label || '', kind: c.kind }; if (c.segment) o.segment = c.segment; if (c.def !== undefined) o.def = c.def; if (c.caps && ['colorwheel', 'gobo'].includes(c.kind)) o.caps = c.caps; return o; });
     const cols = Number($('tCols').value) || null, rowsN = Number($('tRowsN').value) || null;
     const layout = cols || rowsN || $('tOrder').value === 'snake' ? { cols, rows: rowsN, order: $('tOrder').value } : null;
     const rows = await q(sb.from('fixture_types').update({ name: typeDraft.name, channels, layout }).eq('id', t.id).select(), 'zapis typu (czy uruchomiłeś SQL z układem segmentów?)');
@@ -1116,9 +1249,10 @@ $('newType').onclick = async () => {
 function qxfKind(ch) {
   const preset = ch.getAttribute('Preset') || '';
   const pm = { IntensityMasterDimmer: 'dimmer', IntensityDimmer: 'dimmer', IntensityRed: 'red', IntensityGreen: 'green', IntensityBlue: 'blue',
-    IntensityWhite: 'white', IntensityAmber: 'amber', IntensityUV: 'uv', PositionPan: 'pan', PositionTilt: 'tilt' };
+    IntensityWhite: 'white', IntensityAmber: 'amber', IntensityUV: 'uv', PositionPan: 'pan', PositionTilt: 'tilt',
+    PositionPanFine: 'pan_fine', PositionTiltFine: 'tilt_fine', SpeedPanTiltSlowFast: 'ptspeed', SpeedPanTiltFastSlow: 'ptspeed' };
   if (pm[preset]) return pm[preset];
-  if (/^Shutter/.test(preset)) return 'strobe';
+  if (/^Shutter/.test(preset)) return 'shutter';
   if (/Fine$/.test(preset)) return 'other';
   const grp = ch.querySelector('Group'); const g = grp ? grp.textContent.trim() : '';
   const byte = grp ? grp.getAttribute('Byte') : '0';
@@ -1128,10 +1262,27 @@ function qxfKind(ch) {
     const cm = { Red: 'red', Green: 'green', Blue: 'blue', White: 'white', Amber: 'amber', UV: 'uv' };
     return cm[(col || '').trim()] || 'dimmer';
   }
-  if (g === 'Shutter') return 'strobe';
-  if (g === 'Pan') return byte === '1' ? 'other' : 'pan';
-  if (g === 'Tilt') return byte === '1' ? 'other' : 'tilt';
+  if (g === 'Shutter') return 'shutter';
+  if (g === 'Pan') return byte === '1' ? 'pan_fine' : 'pan';
+  if (g === 'Tilt') return byte === '1' ? 'tilt_fine' : 'tilt';
+  if (g === 'Colour') return 'colorwheel';
+  if (g === 'Gobo') return 'gobo';
+  if (g === 'Speed') return 'ptspeed';
   return 'other';
+}
+// pozycje koła kolorów / gobo i wartość "migawka otwarta" z pliku QLC+
+function qxfCaps(ch, kind) {
+  const caps = [...ch.querySelectorAll('Capability')].map(c => {
+    const col = [c.getAttribute('Res1'), c.getAttribute('Res'), c.getAttribute('Color')].find(v => v && /^#[0-9a-f]{6}$/i.test(v));
+    return { min: Number(c.getAttribute('Min')), max: Number(c.getAttribute('Max')), name: c.textContent.trim(), color: col || undefined, preset: c.getAttribute('Preset') || '' };
+  });
+  const out = {};
+  if (kind === 'colorwheel' || kind === 'gobo') out.caps = caps.map(({ min, max, name, color }) => ({ min, max, name, color })).slice(0, 40);
+  if (kind === 'shutter') {
+    const open = caps.find(c => c.preset === 'ShutterOpen') || caps.find(c => /open|otw/i.test(c.name));
+    if (open) out.def = open.min;
+  }
+  return out;
 }
 function parseQxf(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
@@ -1143,7 +1294,7 @@ function parseQxf(text) {
     const heads = [...m.querySelectorAll(':scope > Head')].map(h => [...h.querySelectorAll('Channel')].map(c => Number(c.textContent)));
     const channels = list.map((name, i) => {
       const def = chans[name]; const kind = def ? qxfKind(def) : 'other';
-      const o = { label: name, kind };
+      const o = Object.assign({ label: name, kind }, def ? qxfCaps(def, kind) : {});
       const hi = heads.findIndex(h => h.includes(i));
       if (heads.length > 1 && hi >= 0 && ['red', 'green', 'blue', 'white', 'amber', 'uv'].includes(kind)) o.segment = hi + 1;
       return o;

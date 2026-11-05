@@ -143,6 +143,14 @@ class Player {
     } else {
       const a = this._render(this.layerA, now, this._bufA || (this._bufA = ZERO()));
       for (let i = 0; i < 512; i++) out[i] = a[i] + (b[i] - a[i]) * t;
+      // głowy: obrót/pochylenie 16-bit liczone razem — płynny ruch bez drgań
+      const snap = this.layerB.snap || this.snapshot;
+      if (snap !== this._pairsFor) { this._pairsFor = snap; this._pairs = Render.finePairs(snap || {}); }
+      for (const [hi, lo] of this._pairs) {
+        const va = a[hi] * 256 + a[lo], vb = b[hi] * 256 + b[lo];
+        const v = Math.round(va + (vb - va) * t);
+        out[hi] = v >> 8; out[lo] = v & 255;
+      }
     }
     const k = this.master / 100;
     for (let i = 0; i < 512; i++) {
