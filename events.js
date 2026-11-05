@@ -32,6 +32,20 @@ class EventState {
     return null;
   }
 
+  // Termin z harmonogramu, który trwa teraz (z informacją, jaką scenę zapalić)
+  currentBlock(snapshot, now = new Date()) {
+    const day = now.getDay();
+    const min = now.getHours() * 60 + now.getMinutes();
+    for (const ev of this.events(snapshot)) {
+      for (const s of ev.schedule || []) {
+        const a = toMin(s.start), b = toMin(s.end);
+        if (Number(s.day) !== day || a === null || b === null) continue;
+        if (a <= b ? (min >= a && min < b) : (min >= a || min < b)) return { ev, block: s, key: [ev.id, s.day, s.start, s.end, s.scene || ''].join('|') };
+      }
+    }
+    return null;
+  }
+
   setManual(id) {
     const midnight = new Date(); midnight.setHours(24, 0, 0, 0);
     this.manual = { id: id || null, until: midnight.getTime() };

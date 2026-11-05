@@ -76,12 +76,26 @@ class Cloud {
         console.log('  Pobrano nową wersję scen (publikacja #' + pub.id + ')');
         this.onSnapshot(snap);
       }
+      if (this.afterCheck) await this.afterCheck().catch(() => {});
     } catch (e) {
       this.status.online = false;
       this.status.lastError = /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/i.test(e.message + (e.cause ? e.cause.code : ''))
         ? 'brak internetu albo serwer nie odpowiada' : e.message;
       this.status.lastCheck = new Date().toISOString();
     }
+  }
+
+  // Zwykłe zapytanie do bazy (dla zdalnego sterowania)
+  async rest(method, pathQ, body, headers) {
+    await this._login();
+    const res = await fetch(`${this.url}/rest/v1/${pathQ}`, {
+      method, headers: Object.assign({ apikey: this.key, Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' }, headers || {}),
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    if (res.status === 401) { this.token = null; }
+    if (!res.ok) throw new Error(pathQ.split('?')[0] + ': ' + res.status);
+    const txt = await res.text();
+    return txt ? JSON.parse(txt) : null;
   }
 
   start() {

@@ -93,6 +93,69 @@ setInterval(() => {
   const n = eventStatus().activeEventName;
   if (n !== lastEventName) { console.log('  Wydarzenie: ' + (n || '(brak — tylko sceny wspólne)')); lastEventName = n; }
 }, 5000);
+// ---- Harmonogram zapala scenę: na początku terminu włącza wybraną scenę, na końcu gasi ----
+let schedKey;            // termin ze sceną, który trwa (undefined = jeszcze nie sprawdzano)
+let schedStarted = null; // { name, off }
+function scheduleTick() {
+  const cb = events.currentBlock(player.snapshot);
+  const key = cb && cb.block.scene ? cb.key : null;
+  if (key === schedKey) return;
+  const first = schedKey === undefined;
+  schedKey = key;
+  if (key) {
+    const sc = ((player.snapshot && player.snapshot.scenes) || []).find(x => x.id === cb.block.scene);
+    if (sc) {
+      player.play(sc.id);
+      schedStarted = { name: sc.name, off: cb.block.off !== false };
+      console.log(`  Harmonogram: ${cb.ev.name} ${cb.block.start}–${cb.block.end} → zapalam „${sc.name}”`);
+    } else schedStarted = null;
+    return;
+  }
+  if (!first && schedStarted && schedStarted.off && player.activeSceneId) {
+    player.blackout(3000);
+    console.log(`  Harmonogram: koniec terminu → gaszę („${schedStarted.name}”)`);
+  }
+  schedStarted = null;
+}
+setInterval(scheduleTick, 5000);
+setTimeout(scheduleTick, 1500);
+
+// ---- Zdalnie z panelu w internecie: stan komputera + polecenia (aktualizacja, restart) ----
+let remoteWarned = false;
+cloud.afterCheck = async () => {
+  try {
+    const ps = player.status();
+    const data = {
+      version: VERSION, update: updater.status, lamps: dmx.status().connected,
+      event: eventStatus().activeEventName, scene: ps.activeSceneName, pending: !!pendingSnapshot,
+      publicationId: cloud.status.publicationId
+    };
+    await cloud.rest('POST', 'agent_status', [{ id: 1, data, seen_at: new Date().toISOString() }], { Prefer: 'resolution=merge-duplicates,return=minimal' });
+    const cmds = await cloud.rest('GET', 'agent_commands?done_at=is.null&order=id.asc&limit=5');
+    for (const c of cmds || []) await runRemote(c);
+    remoteWarned = false;
+  } catch (e) {
+    if (!remoteWarned) { console.log('  Zdalne sterowanie niedostępne (' + e.message + ') — czy uruchomiono SQL 005?'); remoteWarned = true; }
+  }
+};
+async function runRemote(c) {
+  const done = (result) => cloud.rest('PATCH', 'agent_commands?id=eq.' + c.id, { done_at: new Date().toISOString(), result }, { Prefer: 'return=minimal' });
+  if (Date.now() - new Date(c.created_at).getTime() > 15 * 60 * 1000) return done('Pominięte — polecenie było za stare');
+  console.log('  Polecenie z internetu: ' + c.cmd);
+  if (c.cmd === 'check') { await updater.check(); return done(updater.status.state === 'available' ? 'Dostępna wersja ' + updater.status.latest : 'Najnowsza wersja: ' + VERSION); }
+  if (c.cmd === 'restart') { await done('Uruchamiam ponownie'); setTimeout(() => process.exit(42), 500); return; }
+  if (c.cmd === 'update') {
+    await updater.check();
+    if (updater.status.state !== 'available') return done(updater.status.error || ('Masz już najnowszą wersję ' + VERSION));
+    await done('Instaluję wersję ' + updater.status.latest + '…');
+    const ok = await updater.checkAndInstall(true);
+    if (ok) setTimeout(() => process.exit(42), 500);
+    else await done('Nie udało się: ' + (updater.status.error || updater.status.note || 'nieznany błąd'));
+    return;
+  }
+  return done('Nieznane polecenie');
+}
+
 function activeSlot() {
   const i = orderedScenes().findIndex(s => s.id === player.activeSceneId);
   return i < 0 ? 0 : i + 1;

@@ -8,13 +8,16 @@
 <link rel="stylesheet" href="ui.css">
 <style>
   body { min-height: 100vh; }
-  header { height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header { height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); flex-wrap: nowrap; white-space: nowrap; }
+  header nav { min-width: 0; overflow-x: auto; }
+  @media (max-width: 1560px) { .who { display: none; } }
+  @media (max-width: 1250px) { #pubStatus { display: none; } }
   header .logo { font-size: 20px; font-weight: 700; }
   nav { display: flex; gap: 4px; margin-left: 12px; }
   nav button { padding: 10px 14px; border-radius: 10px; border: none; background: none; color: var(--dim); font-size: 15px; }
   nav button.active { color: var(--text); background: var(--hover); font-weight: 600; }
   #pubStatus { margin-left: auto; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-  .who { font-size: 13px; color: var(--dim2); }
+  .who { font-size: 13px; color: var(--dim2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
   .view { display: flex; min-height: calc(100vh - 72px); }
   .side { width: 270px; flex: none; border-right: 1px solid var(--line); padding: 20px 16px; display: flex; flex-direction: column; gap: 10px; }
   .center { flex: 1; min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
@@ -71,6 +74,9 @@
   .wheel.sel { border: 2px solid var(--ok); padding: 5px 9px; }
   .wheel i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1px solid #0006; }
   button.small.sel { background: var(--ok-bg, #142019); border-color: var(--ok, #3fb950); color: #7ee08f; }
+  .agentbox { position: absolute; right: 0; top: calc(100% + 8px); width: 340px; z-index: 50; background: var(--card, #171a20); border: 1px solid var(--line2); border-radius: 14px; padding: 16px; box-shadow: 0 12px 40px #0008; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .agentbox .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; }
+  .agentbox .kv span:nth-child(odd) { color: var(--dim); }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .grid2 .btn { height: 48px; font-size: 14px; }
   .ctrl { display: grid; grid-template-columns: 100px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; }
@@ -133,6 +139,7 @@
       <button data-tab="types">Typy lamp</button>
     </nav>
     <span id="pubStatus"></span>
+    <div style="position:relative"><button class="small" id="agentBtn" title="Komputer w kościele">⚪ Kościół</button><div id="agentBox" class="agentbox hidden"></div></div>
     <button class="btn primary" id="publishBtn" style="height:48px">⬆ Opublikuj</button>
     <span class="who" id="who"></span>
     <button class="small hidden" id="fsBtn">⛶</button>
@@ -198,7 +205,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '1.0.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -219,6 +226,57 @@ const STRENGTH = [['subtelnie', 30], ['średnio', 60], ['mocno', 100]];
 const S = { events: [], eventFilter: '', eventId: null, types: [], fixtures: [], scenes: [], lastPub: null,
   sceneId: null, typeId: null, dirtyScene: false, changedSincePub: false, sel: new Set(), segSel: null,
   local: false, live: false, blockSel: null };
+
+// ---------- Komputer w kościele (zdalnie) ----------
+const AG = { st: null, cmd: null };
+async function loadAgent() {
+  if (!sb || !S.user) return;
+  const { data, error } = await sb.from('agent_status').select('*').eq('id', 1).maybeSingle();
+  if (error) { AG.err = /agent_status|schema cache|does not exist/i.test(error.message) ? 'Uruchom w Supabase SQL 005 (zdalne sterowanie).' : error.message; }
+  else { AG.err = null; AG.st = data; }
+  const { data: c } = await sb.from('agent_commands').select('*').order('id', { ascending: false }).limit(1);
+  AG.cmd = c && c[0] || null;
+  renderAgent();
+}
+function agentAgo() { return AG.st ? Math.round((Date.now() - new Date(AG.st.seen_at).getTime()) / 1000) : null; }
+function renderAgent() {
+  const ago = agentAgo(), online = ago !== null && ago < 60;
+  const d = (AG.st && AG.st.data) || {}; const u = d.update || {};
+  const upd = online && u.state === 'available';
+  $('agentBtn').textContent = (online ? (upd ? '🟡' : '🟢') : '🔴') + ' Kościół' + (upd ? ' ⬆' : '');
+  const box = $('agentBox'); if (box.classList.contains('hidden')) return;
+  const fmtAgo = ago === null ? 'nigdy' : ago < 60 ? 'przed chwilą' : ago < 3600 ? Math.round(ago / 60) + ' min temu' : new Date(AG.st.seen_at).toLocaleString('pl-PL');
+  const busy = AG.cmd && !AG.cmd.done_at;
+  box.innerHTML = AG.err ? `<b>Komputer w kościele</b><div class="hint">${esc(AG.err)}</div>` : `
+    <b>Komputer w kościele ${online ? '<span style="color:var(--ok)">● online</span>' : '<span style="color:var(--bad, #e5534b)">● offline</span>'}</b>
+    <div class="kv">
+      <span>Ostatni kontakt</span><span>${fmtAgo}</span>
+      <span>Wersja</span><span>${esc(d.version || '?')}${u.latest && u.state === 'available' ? ` → <b style="color:var(--warn)">dostępna ${esc(u.latest)}</b>` : u.state === 'uptodate' ? ' (najnowsza)' : ''}</span>
+      <span>Lampy</span><span>${d.lamps ? 'połączone' : 'brak interfejsu'}</span>
+      <span>Teraz</span><span>${esc(d.event || 'bez wydarzenia')}${d.scene ? ' · ' + esc(d.scene) : ''}</span>
+      ${d.pending ? '<span>Sceny</span><span>nowa publikacja czeka do końca wydarzenia</span>' : ''}
+      ${u.error ? `<span>Błąd</span><span>${esc(u.error)}</span>` : ''}
+    </div>
+    ${AG.cmd ? `<div class="hint">Ostatnie polecenie: ${esc({ update: 'aktualizacja', check: 'sprawdzenie', restart: 'restart' }[AG.cmd.cmd] || AG.cmd.cmd)} — ${AG.cmd.done_at ? esc(AG.cmd.result || 'zrobione') : 'czeka (komputer odbierze w ciągu ~15 s)'}</div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ${upd ? 'primary' : ''}" data-cmd="update" ${busy ? 'disabled' : ''}>⬇ Zaktualizuj program</button>
+      <button class="btn" data-cmd="check" ${busy ? 'disabled' : ''}>↻ Sprawdź</button>
+      <button class="btn" data-cmd="restart" ${busy ? 'disabled' : ''}>⟲ Restart programu</button>
+    </div>
+    ${!online ? '<div class="hint">Komputer jest offline — polecenie wykona się, gdy wróci (do 15 min).</div>' : ''}`;
+  box.querySelectorAll('[data-cmd]').forEach(b => b.onclick = async () => {
+    const cmd = b.dataset.cmd;
+    if (cmd !== 'check' && d.event && !confirm(`W kościele trwa teraz „${d.event}”. Światła mogą na kilka sekund zgasnąć. Kontynuować?`)) return;
+    if (cmd === 'restart' && !d.event && !confirm('Uruchomić ponownie program świateł? Światła mogą na chwilę zgasnąć.')) return;
+    await q(sb.from('agent_commands').insert({ cmd }), 'wysyłanie polecenia');
+    toast('Wysłano — komputer odbierze w ciągu ~15 s'); loadAgent();
+  });
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#agentBtn')) { $('agentBox').classList.toggle('hidden'); renderAgent(); loadAgent(); return; }
+  if (!e.target.closest('#agentBox')) $('agentBox').classList.add('hidden');
+});
+setInterval(() => { if (!document.hidden) loadAgent(); }, 10000);
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -258,7 +316,9 @@ async function start() {
   $('app').classList.remove('hidden');
   const { data } = await sb.auth.getUser();
   $('who').textContent = data.user?.email || '';
+  S.user = data.user;
   await loadAll();
+  loadAgent();
 }
 
 async function loadAll() {
@@ -614,6 +674,16 @@ function fxSettings(key, fx, many) {
     ${Render.MOVE[fx.type] ? '<div class="hint">Głowa krąży wokół ustawionej pozycji. „Siła” = jak szeroko.</div>' : ''}
   </div>`;
 }
+// lista scen do wyboru w terminie: najpierw sceny wydarzenia, potem wspólne
+function sceneChoice(ev, sel) {
+  const own = S.scenes.filter(x => x.event_id === ev.id), common = S.scenes.filter(x => !x.event_id);
+  const opt = (x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`;
+  const missing = sel && !S.scenes.some(x => x.id === sel) ? `<option value="${sel}" selected>(usunięta scena)</option>` : '';
+  return `<option value="">— nic (tylko zestaw scen) —</option>${missing}`
+    + (own.length ? `<optgroup label="${esc(ev.name)}">${own.map(opt).join('')}</optgroup>` : '')
+    + (common.length ? `<optgroup label="Podstawowe">${common.map(opt).join('')}</optgroup>` : '');
+}
+
 // ---------- GŁOWY: pozycja ----------
 function headInfo(f) { const t = typeById(f.type_id); return Object.assign({ t }, Render.headPos(f, entryOf(f), t)); }
 function posNames(heads) { return [...new Set(heads.flatMap(f => Object.keys((f.opts && f.opts.positions) || {})))]; }
@@ -916,7 +986,8 @@ function renderEventEditor() {
     d.className = 'blk' + (mine ? '' : ' other') + (mine && S.blockSel === idx ? ' sel' : '');
     d.style.top = top + '%'; d.style.height = Math.max(4, bot - top) + '%';
     d.style.background = (ev2.color || '#3b82f6') + (mine ? 'cc' : '55'); d.style.border = '1px solid ' + (ev2.color || '#3b82f6');
-    d.innerHTML = `<b>${esc(ev2.name)}</b><span>${r.start}–${r.end}</span>`;
+    const scn = r.scene && S.scenes.find(x => x.id === r.scene);
+    d.innerHTML = `<b>${esc(ev2.name)}</b><span>${r.start}–${r.end}</span>${scn ? `<span>💡 ${esc(scn.name)}</span>` : ''}`;
     if (mine) d.onclick = (e) => { e.stopPropagation(); S.blockSel = idx; renderEventEditor(); };
     else d.onclick = (e) => e.stopPropagation();
     col.appendChild(d);
@@ -940,7 +1011,14 @@ function renderEventEditor() {
       <select class="in" id="bDay">${ORDER.map(d => `<option value="${d}" ${Number(r.day) === d ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select>
       od <input class="in" type="time" id="bFrom" value="${r.start}"> do <input class="in" type="time" id="bTo" value="${r.end}">
       <button class="small danger" id="bDel">Usuń termin</button>
-      <span class="hint">Pamiętaj: „Zapisz wydarzenie”, a potem „Opublikuj”.</span></div>`;
+      <div style="flex-basis:100%;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <b>Zapal scenę:</b>
+        <select class="in" id="bScene" style="min-width:220px">${sceneChoice(ev, r.scene)}</select>
+        ${r.scene ? `<label style="display:flex;align-items:center;gap:8px"><button class="toggle ${r.off !== false ? 'on' : ''}" id="bOff" aria-label="Zgaś na końcu"></button> na końcu terminu zgaś płynnie</label>` : ''}
+      </div>
+      <span class="hint" style="flex-basis:100%">${r.scene ? 'O ' + r.start + ' komputer w kościele sam zapali tę scenę' + (r.off !== false ? ', a o ' + r.end + ' zgasi światła.' : '.') + ' ' : 'Bez sceny termin tylko ustawia zestaw scen na ekranie i Stream Decku. '}Pamiętaj: „Zapisz wydarzenie”, a potem „Opublikuj”.</span></div>`;
+    $('bScene').onchange = (e) => { if (e.target.value) r.scene = e.target.value; else { delete r.scene; delete r.off; } evDraft._dirty = true; renderEventEditor(); };
+    if ($('bOff')) $('bOff').onclick = () => { r.off = r.off === false ? true : false; evDraft._dirty = true; renderEventEditor(); };
     $('bDay').onchange = (e) => { r.day = Number(e.target.value); evDraft._dirty = true; renderEventEditor(); };
     $('bFrom').onchange = (e) => { r.start = e.target.value; evDraft._dirty = true; renderEventEditor(); };
     $('bTo').onchange = (e) => { r.end = e.target.value; evDraft._dirty = true; renderEventEditor(); };
@@ -950,7 +1028,7 @@ function renderEventEditor() {
   $('evName').oninput = () => { evDraft.name = $('evName').value; evDraft._dirty = true; $('evSave').textContent = 'Zapisz wydarzenie *'; };
   $('evColor').oninput = () => { evDraft.color = $('evColor').value; evDraft._dirty = true; $('evSave').textContent = 'Zapisz wydarzenie *'; };
   $('evSave').onclick = async () => {
-    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule.map(({ day, start, end }) => ({ day, start, end })) }).eq('id', ev.id).select(), 'zapis wydarzenia');
+    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule.map(({ day, start, end, scene, off }) => Object.assign({ day, start, end }, scene ? { scene, off: off !== false } : {})) }).eq('id', ev.id).select(), 'zapis wydarzenia');
     Object.assign(ev, rows[0]); evDraft = null; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter(); toast('Zapisano wydarzenie — pamiętaj o „Opublikuj”');
   };
   $('evDel').onclick = async () => {
