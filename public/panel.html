@@ -146,7 +146,7 @@
   <section id="tab-fixtures" class="view hidden">
     <div class="center">
       <div class="row" style="display:flex;justify-content:space-between;align-items:center">
-        <h2 style="margin:0">Lampy w kościele</h2>
+        <h2 style="margin:0">Lampy w kościele <span class="hint" style="font-weight:400">· zmiany zapisują się same</span></h2>
         <button class="btn" id="addFixture">+ Dodaj lampę</button>
       </div>
       <div class="hint">Adres musi się zgadzać z adresem ustawionym na lampie. Lampy z tym samym adresem świecą tak samo.</div>
@@ -178,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.9.6';
+const APP_VERSION = '0.9.7';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -794,30 +794,40 @@ function renderFixtures() {
       <td><input type="text" data-k="name" value="${esc(f.name)}"></td>
       <td><select data-k="type_id">${S.types.map(t => `<option value="${t.id}" ${t.id === f.type_id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></td>
       <td><input type="number" min="1" max="512" data-k="address" value="${f.address}"></td>
-      <td class="hint">${f.address}–${f.address + Math.max(1, t.channels.length) - 1}</td>
+      <td class="hint" data-range>${f.address}–${f.address + Math.max(1, t.channels.length) - 1}</td>
       <td><input type="text" data-k="grp" value="${esc(f.grp || '')}" style="width:130px"></td>
-      <td class="row" style="flex-wrap:nowrap"><button class="small" data-a="save">Zapisz</button><button class="small danger" data-a="del">🗑</button></td>`;
-    tr.querySelector('[data-a=save]').onclick = async () => {
+      <td class="row" style="flex-wrap:nowrap"><span class="hint" data-st style="width:80px"></span><button class="small danger" data-a="del" aria-label="Usuń lampę">🗑</button></td>`;
+    // Zapis automatyczny: każda zmiana pola zapisuje się od razu (pola tekstowe — po wyjściu z pola albo Enter)
+    const save = async () => {
       const upd = {
         name: tr.querySelector('[data-k=name]').value.trim() || 'Lampa',
         type_id: tr.querySelector('[data-k=type_id]').value,
         address: Number(tr.querySelector('[data-k=address]').value),
         grp: tr.querySelector('[data-k=grp]').value.trim() || null
       };
-      if (!(upd.address >= 1 && upd.address <= 512)) return toast('Adres musi być od 1 do 512');
+      if (upd.name === f.name && upd.type_id === f.type_id && upd.address === f.address && (upd.grp || null) === (f.grp || null)) return;
+      if (!(upd.address >= 1 && upd.address <= 512)) { toast('Adres musi być od 1 do 512'); tr.querySelector('[data-k=address]').value = f.address; return; }
       let moved = null;
       const cand = { id: f.id, address: upd.address, type_id: upd.type_id };
       const others = S.fixtures.filter(o => o.id !== f.id);
       if (others.some(o => overlaps(cand, o)) || upd.address + chCount(upd.type_id) - 1 > 512) {
         const na = firstFree(upd.type_id, others);
-        if (na === null) return toast('Brakuje wolnych kanałów DMX dla tej lampy');
+        if (na === null) { toast('Brakuje wolnych kanałów DMX dla tej lampy'); return; }
         moved = [upd.address, na]; upd.address = na;
       }
+      const st = tr.querySelector('[data-st]'); st.textContent = 'zapisuję…';
       const rows = await q(sb.from('fixtures').update(upd).eq('id', f.id).select(), 'zapis lampy');
-      Object.assign(f, rows[0]); markChanged(); renderFixtures();
-      if (moved) alert(`Adres ${moved[0]} był zajęty przez inną lampę — ustawiłem ${moved[1]}.\n\nUstaw adres ${moved[1]} również na samej lampie.`);
-      else toast('Zapisano lampę');
+      Object.assign(f, rows[0]); markChanged();
+      tr.querySelector('[data-k=address]').value = f.address;
+      tr.querySelector('[data-range]').textContent = f.address + '–' + (f.address + chCount(f.type_id) - 1);
+      st.textContent = '✓ zapisano'; setTimeout(() => { if (st.textContent === '✓ zapisano') st.textContent = ''; }, 1500);
+      checkOverlaps();
+      if (moved) toast(`${f.name}: adres ${moved[0]} był zajęty — ustawiłem ${moved[1]}. Ustaw ${moved[1]} też na lampie.`);
     };
+    tr.querySelectorAll('[data-k]').forEach(el => {
+      el.addEventListener('change', save);
+      if (el.tagName === 'INPUT') el.addEventListener('keydown', e => { if (e.key === 'Enter') el.blur(); });
+    });
     tr.querySelector('[data-a=del]').onclick = async () => {
       if (!confirm('Usunąć lampę „' + f.name + '”?')) return;
       await q(sb.from('fixtures').delete().eq('id', f.id), 'usuwanie lampy');
