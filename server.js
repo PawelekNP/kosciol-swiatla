@@ -111,9 +111,16 @@ function scenesForUi() {
   const snap = player.snapshot || {};
   return orderedScenes().map((sc, i) => {
     const chans = Render.sceneToChannels(snap, sc);
-    const colors = [...(snap.fixtures || [])].sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.address - b.address).slice(0, 16).map(f => {
+    const colors = [...(snap.fixtures || [])].sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.address - b.address).slice(0, 16).map((f, i) => {
       const t = Render.typeOf(snap, f);
-      return Render.previewColor(t, chans.slice(f.address - 1, f.address - 1 + t.channels.length));
+      const c = Render.previewColor(t, chans.slice(f.address - 1, f.address - 1 + t.channels.length));
+      // przejście kolorów: pokaż kolory palety zamiast koloru bazowego
+      const cfx = sc.data && sc.data[f.id] && sc.data[f.id].cfx;
+      if (cfx && cfx.type === 'palette') {
+        const pal = Render.paletteOf(cfx), k = Math.max(...c) / 255;
+        return pal[i % pal.length].map(v => Math.round(v * k));
+      }
+      return c;
     });
     return { id: sc.id, name: sc.name, fade_ms: sc.fade_ms, colors, slot: i + 1, common: !sc.event_id, fx: Render.hasEffects(sc) };
   });

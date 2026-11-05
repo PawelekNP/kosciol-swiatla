@@ -71,12 +71,37 @@
     sparkle: 'Iskrzenie', flash: 'Błysk i wygaszanie', meter: 'Ładowanie', strobe: 'Strobo',
     sound: 'Muzyka — pulsowanie', soundbar: 'Muzyka — słupek'
   };
-  // Grupy do wyboru w panelu
+  EFFECTS.palette = 'Przejście kolorów (paleta)';
+  // Animacje (ruch i jasność) — do wyboru w panelu w sekcji "Animacja".
+  // Efekty kolorowe (tęcza, gradient, zorza…) są teraz w sekcji "Kolor" jako palety; stare sceny z nimi nadal działają.
   const EFFECT_GROUPS = [
-    ['Spokojne', ['breathe', 'wave', 'colorwave', 'gradient', 'candle', 'rainbow', 'ocean', 'aurora', 'sunrise']],
-    ['Dynamiczne', ['chase', 'bounce', 'center', 'alternate', 'randomcolor', 'sparkle', 'flash', 'meter', 'strobe']],
+    ['Spokojne', ['breathe', 'wave', 'candle', 'sunrise']],
+    ['Dynamiczne', ['chase', 'bounce', 'center', 'alternate', 'sparkle', 'flash', 'meter', 'strobe']],
     ['Na żywo (mikrofon)', ['sound', 'soundbar']]
   ];
+  const COLOR_FX = { rainbow: 1, colorwave: 1, gradient: 1, aurora: 1, randomcolor: 1, ocean: 1, palette: 1 };
+
+  // Gotowe palety kolorów (sekcja "Kolor" → "Przejścia kolorów")
+  const PALETTES = {
+    rainbow: ['Tęcza', ['#ff0000', '#ff8000', '#ffe000', '#00ff00', '#00e0ff', '#0040ff', '#a000ff']],
+    worship: ['Uwielbienie', ['#5000ff', '#0040ff', '#c000ff', '#0090ff']],
+    ocean: ['Ocean', ['#0030ff', '#00b4dc', '#00ffb4', '#0070ff']],
+    aurora: ['Zorza', ['#00ff5a', '#00c8be', '#7828ff', '#00ff96']],
+    sunset: ['Zachód słońca', ['#ff3c00', '#ff0050', '#a000c8', '#ff7800']],
+    fire: ['Ogień', ['#ff1e00', '#ff6400', '#ffaa00', '#ff3c00']],
+    warm: ['Ciepłe', ['#ffb45a', '#ff781e', '#ffc88c', '#ff9640']],
+    forest: ['Las', ['#00ff28', '#78ff00', '#00a03c', '#c8ff3c']],
+    ice: ['Lód', ['#b4e6ff', '#0096ff', '#ffffff', '#00dcff']],
+    pastel: ['Pastele', ['#ff96c8', '#96c8ff', '#c8ffaa', '#ffe696', '#d2a0ff']],
+    xmas: ['Święta', ['#ff0000', '#ffb428', '#00c828']],
+    party: ['Impreza', ['#ff0000', '#ff7800', '#ffdc00', '#00ff00', '#00dcff', '#003cff', '#aa00ff', '#ff0096']],
+  };
+  const PAL_MODES = { flow: 'Płynie', together: 'Razem', jump: 'Skokami', random: 'Losowo' };
+  function hexRgb(h) { h = String(h || '').replace('#', ''); if (h.length !== 6) return [255, 255, 255]; return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) || 0); }
+  function paletteOf(fx) {
+    const list = fx.pal === 'custom' && Array.isArray(fx.colors) && fx.colors.length ? fx.colors : (PALETTES[fx.pal] || PALETTES.rainbow)[1];
+    return list.map(hexRgb);
+  }
   // Efekty, które potrzebują drugiego koloru
   const NEEDS_C2 = { colorwave: '#8a2be2', gradient: '#8a2be2', ocean: '#00b4c8' };
   // Efekty, które nie mają tempa
@@ -184,6 +209,22 @@
       case 'flash': r.k = (1 - depth) + depth * Math.exp(-frac(t / period) * 5); break;
       case 'meter': { const pp = dir > 0 ? pos : 1 - pos; r.k = pp <= frac(t / period) + 0.001 ? 1 : 1 - depth; break; }
       case 'strobe': { const hz = Math.min(12, 12 / period); r.k = frac(t * hz) < 0.25 ? 1 : 1 - depth; break; }
+      case 'palette': {
+        const cols = paletteOf(fx), n = cols.length;
+        const mode = fx.mode || 'flow';
+        if (mode === 'jump' || mode === 'random') {
+          // zmiana koloru co "tempo" (w rytmie: co 4 / 2 / 1 uderzenie), krótkie płynne przejście
+          const x = t / period, step = Math.floor(x), f = frac(x);
+          const pick = (st) => mode === 'random' ? cols[Math.floor(hash(seed, st) * n)] : cols[((st % n) + n) % n];
+          r.col = f < 0.15 ? mix3(pick(step - 1), pick(step), f / 0.15) : pick(step);
+        } else {
+          // płynne przejście przez wszystkie kolory palety; jeden kolor ≈ "tempo"
+          const x = frac((mode === 'together' ? 0 : pos * (fx.across ? 1 : 0.5)) - dir * t / (period * n)) * n;
+          const i = Math.floor(x) % n;
+          r.col = mix3(cols[i], cols[(i + 1) % n], x - Math.floor(x));
+        }
+        r.m = depth; r.scale = true; break;
+      }
       case 'sound': case 'soundbar': {
         const fresh = ctx.audioAt && (Date.now() - ctx.audioAt) < 1500;
         if (!fresh) break;                      // brak mikrofonu → lampy świecą normalnie
@@ -210,7 +251,7 @@
     const span = {};
     for (const f of fixtures) {
       const e = scene.data[f.id]; if (!e) continue;
-      for (const fx of [e.fx, e.fx2]) {
+      for (const fx of [e.cfx, e.fx, e.fx2]) {
         if (!validFx(fx) || !fx.across) continue;
         const x = Number(f.pos_x) || 0;
         const sp = span[fx.type] = span[fx.type] || { min: Infinity, max: -Infinity };
@@ -219,7 +260,7 @@
     }
     fixtures.forEach((f, fi) => {
       const e = scene.data[f.id]; if (!e) return;
-      const list = [e.fx, e.fx2].filter(validFx);
+      const list = [e.cfx, e.fx, e.fx2].filter(validFx);   // najpierw kolor, potem animacje
       if (!list.length) return;
       const type = typeOf(snapshot, f); const L = layout(type);
       const base = f.address - 1;
@@ -268,16 +309,16 @@
   }
 
   function hasEffects(scene) {
-    return !!(scene && scene.data && Object.values(scene.data).some(e => e && (validFx(e.fx) || validFx(e.fx2))));
+    return !!(scene && scene.data && Object.values(scene.data).some(e => e && (validFx(e.cfx) || validFx(e.fx) || validFx(e.fx2))));
   }
   function usesSound(scene) {
     return !!(scene && scene.data && Object.values(scene.data).some(e => e && [e.fx, e.fx2].some(f => f && (f.type === 'sound' || f.type === 'soundbar'))));
   }
   function usesBeat(scene) {
-    return !!(scene && scene.data && Object.values(scene.data).some(e => e && [e.fx, e.fx2].some(f => validFx(f) && f.sync)));
+    return !!(scene && scene.data && Object.values(scene.data).some(e => e && [e.cfx, e.fx, e.fx2].some(f => validFx(f) && f.sync)));
   }
 
-  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, usesSound, usesBeat, layout, segPos, EFFECTS, EFFECT_GROUPS, NEEDS_C2, NO_TEMPO, beatsFor };
+  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, usesSound, usesBeat, layout, segPos, EFFECTS, EFFECT_GROUPS, NEEDS_C2, NO_TEMPO, beatsFor, PALETTES, PAL_MODES, COLOR_FX, paletteOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(typeof window !== 'undefined' ? window : globalThis);
