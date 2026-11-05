@@ -178,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.9.8';
+const APP_VERSION = '0.10.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -273,7 +273,7 @@ $('publishBtn').onclick = async () => {
   if (S.dirtyScene && !confirm('Bieżąca scena ma niezapisane zmiany — nie zostaną opublikowane. Kontynuować?')) return;
   const snapshot = {
     published_at: new Date().toISOString(),
-    types: S.types.map(({ id, name, channels }) => ({ id, name, channels })),
+    types: S.types.map(({ id, name, channels, layout }) => ({ id, name, channels, layout: layout || null })),
     fixtures: S.fixtures.map(({ id, name, type_id, address, grp, pos_x, pos_y, sort }) => ({ id, name, type_id, address, grp, pos_x, pos_y, sort })),
     scenes: S.scenes.map(({ id, event_id, name, fade_ms, data, sort }) => ({ id, event_id, name, fade_ms, data, sort })),
     events: S.events.map(({ id, name, color, sort, schedule }) => ({ id, name, color, sort, schedule: schedule || [] }))
@@ -487,7 +487,17 @@ function buildPlan(el, editable) {
     d.className = 'fxt' + (editable ? ' drag' : ''); d.dataset.id = f.id;
     const px = f.pos_x || (0.1 + (idx % 8) * 0.11), py = f.pos_y || (0.25 + Math.floor(idx / 8) * 0.3);
     d.style.left = (px * 100) + '%'; d.style.top = (py * 100) + '%';
-    d.innerHTML = (shape === 'segs' ? `<div class="segs">${a.segs.map(() => '<span></span>').join('')}</div>` : shape === 'one' ? '<div class="one"></div>' : '<div class="round"></div>')
+    let segHtml = '';
+    if (shape === 'segs') {
+      const n = a.segs.length; const p0 = Render.segPos(t, 0, n);
+      const cells = [];
+      for (let r = 0; r < p0.rows; r++) for (let c = 0; c < p0.cols; c++) {
+        const i = [...Array(n).keys()].find(k => { const p = Render.segPos(t, k, n); return p.col === c && p.row === r; });
+        cells.push(i === undefined ? '<span style="visibility:hidden"></span>' : `<span data-seg="${i}"></span>`);
+      }
+      segHtml = `<div class="segs" style="grid-template-columns:repeat(${p0.cols}, 13px)">${cells.join('')}</div>`;
+    }
+    d.innerHTML = (shape === 'segs' ? segHtml : shape === 'one' ? '<div class="one"></div>' : '<div class="round"></div>')
       + `<span class="nm">${esc(f.name)}</span>`;
     if (!editable) d.onclick = (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) { if (S.sel.has(f.id) && S.sel.size > 1) S.sel.delete(f.id); else S.sel.add(f.id); }
@@ -513,8 +523,8 @@ function drawColors(out) {
     const t = typeById(f.type_id); const a = analyze(t);
     const ch = out.slice(f.address - 1, f.address - 1 + t.channels.length);
     const dk = a.dimmer >= 0 ? (ch[a.dimmer] || 0) / 255 : 1;
-    const segEls = d.querySelectorAll('.segs span');
-    if (segEls.length) segEls.forEach((s, i) => { const sg = a.segs[i]; s.style.background = rgbCss([ch[sg.red]||0, ch[sg.green]||0, ch[sg.blue]||0].map(v => Math.max(Math.round(v * dk), 22))); });
+    const segEls = d.querySelectorAll('.segs span[data-seg]');
+    if (segEls.length) segEls.forEach((s) => { if (s.dataset.seg === undefined) return; const sg = a.segs[Number(s.dataset.seg)]; s.style.background = rgbCss([ch[sg.red]||0, ch[sg.green]||0, ch[sg.blue]||0].map(v => Math.max(Math.round(v * dk), 22))); });
     const one = d.querySelector('.one, .round');
     if (one) { const c = Render.previewColor(t, ch); one.style.background = rgbCss(c.map(v => Math.max(v, 22))); one.style.boxShadow = c[0] + c[1] + c[2] > 60 ? `0 0 18px ${rgbCss(c)}` : 'none'; }
   });
@@ -941,6 +951,15 @@ function renderTypeEditor() {
       <button class="danger" id="tDel" ${used ? 'disabled title="Typ jest używany przez lampy"' : ''}>🗑</button>
     </div>
     <div class="hint" style="margin:8px 0">Kanały w kolejności od adresu lampy (kanał 1 = adres lampy). Sprawdź w instrukcji lampy. Używany przez ${used} lamp(y).</div>
+    <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <b>Układ segmentów na lampie</b>
+      <label class="l">kolumny <input type="number" id="tCols" min="1" max="64" value="${(typeDraft.layout || {}).cols || ''}" placeholder="auto" style="width:80px;height:40px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);padding:0 8px"></label>
+      <label class="l">rzędy <input type="number" id="tRowsN" min="1" max="16" value="${(typeDraft.layout || {}).rows || ''}" placeholder="auto" style="width:80px;height:40px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);padding:0 8px"></label>
+      <label class="l">kolejność <select id="tOrder" style="height:40px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);padding:0 8px">
+        <option value="rows" ${(typeDraft.layout || {}).order !== 'snake' ? 'selected' : ''}>każdy rząd od lewej</option>
+        <option value="snake" ${(typeDraft.layout || {}).order === 'snake' ? 'selected' : ''}>wężykiem (2. rząd od prawej)</option></select></label>
+      <span class="hint">Potrzebne do efektów (fala). Np. panel 200W: 4 kolumny, 2 rzędy, wężykiem.</span>
+    </div>
     <table><thead><tr><th>#</th><th>Opis</th><th>Rodzaj</th><th>Segment</th><th></th></tr></thead><tbody id="tRows"></tbody></table>
     <div class="row" style="margin-top:10px">
       <button id="tAdd">＋ Kanał</button>
@@ -975,7 +994,9 @@ function renderTypeEditor() {
   };
   $('tSave').onclick = async () => {
     const channels = typeDraft.channels.map(c => { const o = { label: c.label || '', kind: c.kind }; if (c.segment) o.segment = c.segment; return o; });
-    const rows = await q(sb.from('fixture_types').update({ name: typeDraft.name, channels }).eq('id', t.id).select(), 'zapis typu');
+    const cols = Number($('tCols').value) || null, rowsN = Number($('tRowsN').value) || null;
+    const layout = cols || rowsN || $('tOrder').value === 'snake' ? { cols, rows: rowsN, order: $('tOrder').value } : null;
+    const rows = await q(sb.from('fixture_types').update({ name: typeDraft.name, channels, layout }).eq('id', t.id).select(), 'zapis typu (czy uruchomiłeś SQL z układem segmentów?)');
     Object.assign(t, rows[0]); markChanged(); renderTypeList(); renderFixtures(); toast('Zapisano typ lampy');
   };
   $('tDel').onclick = async () => {

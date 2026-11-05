@@ -76,14 +76,39 @@
     return { segs: Object.keys(segs).sort((a, b) => a - b).map(k => segs[k]), dimmer };
   }
 
+  // Układ segmentów na lampie: type.layout = { cols, rows, order: 'rows' | 'snake' }
+  //  rows  — każdy rząd od lewej do prawej
+  //  snake — rzędy na zmianę: L→P, P→L, ... (tak jak panele 200W)
+  // Zwraca dla segmentu nr i (0..n-1) jego kolumnę i rząd.
+  function segPos(type, i, n) {
+    const lay = type.layout || {};
+    const cols = Math.max(1, Number(lay.cols) || n), rows = Math.max(1, Number(lay.rows) || Math.ceil(n / cols));
+    let row = Math.floor(i / cols), col = i % cols;
+    if (lay.order === 'snake' && row % 2 === 1) col = cols - 1 - col;
+    return { col, row, cols, rows: Math.max(rows, row + 1) };
+  }
+
+  const PANEL_W = 0.06; // szerokość lampy na planie sali (w skali 0..1), do rozłożenia kolumn segmentów
+
   // Modyfikuje tablicę 512 wartości `out` (kanał 1 = indeks 0) wg efektów sceny w chwili tMs.
   // weight 0..1 — siła efektu (np. narastanie przy przejściu scen).
+  // Fala liczona jest WEDŁUG POŁOŻENIA W POZIOMIE (plan sali + kolumna segmentu),
+  // więc płynie przez salę od lewej do prawej, a rzędy jednej kolumny zmieniają się razem.
   function applyEffects(snapshot, scene, out, tMs, weight) {
     if (!scene || !scene.data) return out;
     weight = weight === undefined ? 1 : weight;
-    const fixtures = [...(snapshot.fixtures || [])].sort((a, b) => a.address - b.address);
-    const acrossList = fixtures.filter(f => scene.data[f.id] && scene.data[f.id].fx && scene.data[f.id].fx.across);
+    const fixtures = [...(snapshot.fixtures || [])].sort((a, b) => (a.pos_x || 0) - (b.pos_x || 0) || a.address - b.address);
     const t = tMs / 1000;
+    const done = new Uint8Array(512); // lampy-bliźniaki (ten sam adres) — efekt tylko raz na kanał
+    // zakres X dla lamp z opcją "przez wszystkie lampy" (osobno dla każdego rodzaju efektu)
+    const span = {};
+    for (const f of fixtures) {
+      const e = scene.data[f.id]; const fx = e && e.fx;
+      if (!fx || !fx.across || !EFFECTS[fx.type]) continue;
+      const x = Number(f.pos_x) || 0;
+      const sp = span[fx.type] = span[fx.type] || { min: Infinity, max: -Infinity };
+      sp.min = Math.min(sp.min, x - PANEL_W / 2); sp.max = Math.max(sp.max, x + PANEL_W / 2);
+    }
     for (const f of fixtures) {
       const e = scene.data[f.id]; const fx = e && e.fx;
       if (!fx || !EFFECTS[fx.type]) continue;
@@ -92,27 +117,33 @@
       const period = Math.max(0.2, Number(fx.period) || 4);
       const depth = Math.max(0, Math.min(1, (fx.depth === undefined ? 100 : Number(fx.depth)) / 100)) * weight;
       const dir = fx.reverse ? -1 : 1;
-      let off = 0, total = 1;
-      if (fx.across && acrossList.length > 1) { off = acrossList.indexOf(f); total = acrossList.length; }
+      const sp = fx.across ? span[fx.type] : null;
+      const fx0 = Number(f.pos_x) || 0;
       const units = L.segs.length ? L.segs : [null];
+      const n = units.length;
       units.forEach((sg, i) => {
-        const n = units.length;
-        // pozycja segmentu w całej "fali" (0..1)
-        const pos = (off + (n > 1 ? i / n : 0)) / total;
-        const phaseShift = fx.type === 'breathe' ? (fx.across ? off / total : 0) : pos;
-        const wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / period - dir * phaseShift));
+        const p = segPos(type, i, n);
+        // pozycja tego segmentu w fali (0..1)
+        let pos;
+        if (sp && sp.max > sp.min) {
+          const x = fx.type === 'breathe' ? fx0 : fx0 - PANEL_W / 2 + (p.col + 0.5) / p.cols * PANEL_W;
+          pos = (x - sp.min) / (sp.max - sp.min);
+        } else {
+          pos = fx.type === 'breathe' ? 0 : (p.cols > 1 ? p.col / p.cols : 0);
+        }
+        const wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / period - dir * pos));
         const at = (k) => (k === undefined ? -1 : base + k);
         if (fx.type === 'colorwave' && sg) {
           const c2 = fx.c2 || [0, 0, 0];
           const m = wave * depth;
           [['red', 0], ['green', 1], ['blue', 2]].forEach(([k, j]) => {
-            const idx = at(sg[k]); if (idx < 0 || idx > 511) return;
-            out[idx] = clamp(out[idx] * (1 - m) + c2[j] * m);
+            const idx = at(sg[k]); if (idx < 0 || idx > 511 || done[idx]) return;
+            out[idx] = clamp(out[idx] * (1 - m) + c2[j] * m); done[idx] = 1;
           });
         } else {
           const k = 1 - depth * wave; // breathe/wave: przyciemnianie
-          if (sg) ['red', 'green', 'blue', 'white'].forEach(c => { const idx = at(sg[c]); if (idx >= 0 && idx < 512) out[idx] = clamp(out[idx] * k); });
-          else if (L.dimmer >= 0 && base + L.dimmer < 512) out[base + L.dimmer] = clamp(out[base + L.dimmer] * k);
+          if (sg) ['red', 'green', 'blue', 'white'].forEach(c => { const idx = at(sg[c]); if (idx >= 0 && idx < 512 && !done[idx]) { out[idx] = clamp(out[idx] * k); done[idx] = 1; } });
+          else { const idx = base + L.dimmer; if (L.dimmer >= 0 && idx < 512 && !done[idx]) { out[idx] = clamp(out[idx] * k); done[idx] = 1; } }
         }
       });
     }
@@ -123,7 +154,7 @@
     return !!(scene && scene.data && Object.values(scene.data).some(e => e && e.fx && EFFECTS[e.fx.type]));
   }
 
-  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, layout, EFFECTS };
+  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, layout, segPos, EFFECTS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(typeof window !== 'undefined' ? window : globalThis);
