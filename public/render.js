@@ -61,24 +61,40 @@
   }
 
   // ---------------- EFEKTY ----------------
-  // scene.data[id].fx = { type: 'breathe'|'wave'|'colorwave', period: s, depth: 0..100,
-  //                       c2: [r,g,b] (drugi kolor, już z jasnością), across: bool, reverse: bool }
+  // scene.data[id].fx  = { type, period: s, depth: 0..100, c2: [r,g,b], c2hex, across, reverse, sync }
+  // scene.data[id].fx2 = drugi efekt na tej samej lampie (opcjonalnie, liczony po pierwszym)
+  // ctx = { bpm, beatOrigin (ms), audioLevel 0..1, audioAt (ms), startedAt (ms — start sceny) }
   const EFFECTS = {
-    breathe: 'Oddychanie', wave: 'Fala', colorwave: 'Przejście kolorów', candle: 'Świeczki', rainbow: 'Tęcza',
-    chase: 'Pościg', bounce: 'Odbijanie', sparkle: 'Iskrzenie', strobe: 'Strobo'
+    breathe: 'Oddychanie', wave: 'Fala', colorwave: 'Przejście kolorów', gradient: 'Gradient',
+    candle: 'Świeczki', rainbow: 'Tęcza', ocean: 'Fale morskie', aurora: 'Zorza', sunrise: 'Wschód / zachód słońca',
+    chase: 'Pościg', bounce: 'Odbijanie', center: 'Od środka', alternate: 'Na zmianę', randomcolor: 'Losowe kolory',
+    sparkle: 'Iskrzenie', flash: 'Błysk i wygaszanie', meter: 'Ładowanie', strobe: 'Strobo',
+    sound: 'Muzyka — pulsowanie', soundbar: 'Muzyka — słupek'
   };
   // Grupy do wyboru w panelu
   const EFFECT_GROUPS = [
-    ['Spokojne', ['breathe', 'wave', 'colorwave', 'candle', 'rainbow']],
-    ['Dynamiczne', ['chase', 'bounce', 'sparkle', 'strobe']]
+    ['Spokojne', ['breathe', 'wave', 'colorwave', 'gradient', 'candle', 'rainbow', 'ocean', 'aurora', 'sunrise']],
+    ['Dynamiczne', ['chase', 'bounce', 'center', 'alternate', 'randomcolor', 'sparkle', 'flash', 'meter', 'strobe']],
+    ['Na żywo (mikrofon)', ['sound', 'soundbar']]
   ];
+  // Efekty, które potrzebują drugiego koloru
+  const NEEDS_C2 = { colorwave: '#8a2be2', gradient: '#8a2be2', ocean: '#00b4c8' };
+  // Efekty, które nie mają tempa
+  const NO_TEMPO = { sound: 1, soundbar: 1 };
+  // Wolno/średnio/szybko w rytmie: ile uderzeń na cykl
+  function beatsFor(period) { return period >= 6 ? 4 : period >= 3 ? 2 : 1; }
 
   // Pseudolosowość powtarzalna (ta sama w panelu i w kościele)
   function hash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; h = h ^ (h >>> 16); return ((h >>> 0) % 100000) / 100000; }
   function smoothNoise(seed, x) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(seed, i) * (1 - u) + hash(seed, i + 1) * u; }
   function hsv(h) { const i = Math.floor(h * 6), f = h * 6 - i, q = 1 - f; const m = [[1, f, 0], [q, 1, 0], [0, 1, f], [0, q, 1], [f, 0, 1], [1, 0, q]][((i % 6) + 6) % 6]; return m; }
   const frac = (x) => x - Math.floor(x);
+  const c01 = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
   const band = (phase, pos, width) => { let d = Math.abs(frac(phase) - pos); d = Math.min(d, 1 - d); return Math.max(0, 1 - d / width); };
+  const mix3 = (a, b, m) => [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m];
+  const AURORA = [[0, 255, 90], [0, 200, 190], [120, 40, 255], [0, 255, 90]];
+  const RANDOM = [[255, 0, 0], [255, 120, 0], [255, 220, 0], [0, 255, 0], [0, 220, 255], [0, 60, 255], [170, 0, 255], [255, 0, 150]];
+  const WARM = [255, 90, 10];
 
   // Segmenty lampy: [{r,g,b}] indeksy kanałów; plus dimmer
   function layout(type) {
@@ -104,89 +120,164 @@
   }
 
   const PANEL_W = 0.06; // szerokość lampy na planie sali (w skali 0..1), do rozłożenia kolumn segmentów
+  const WHOLE = { breathe: 1, sunrise: 1, flash: 1, strobe: 1, sound: 1 }; // całe lampy naraz (bez fali po segmentach)
+
+  function validFx(fx) { return !!(fx && EFFECTS[fx.type]); }
+
+  // Jeden efekt dla jednego segmentu → { k: mnożnik jasności, col: kolor do wmieszania, m: ile, scale: w jasności sceny }
+  function fxValue(fx, pos, p, seed, parity, tMs, ctx, depth) {
+    const dir = fx.reverse ? -1 : 1;
+    let period = Math.max(0.2, Number(fx.period) || 4);
+    let tAbs = tMs / 1000, t = tAbs;
+    if (fx.sync && ctx.bpm > 0) {                 // w rytm: okres = uderzenia, czas liczony od "tap"
+      period = beatsFor(period) * 60 / ctx.bpm;
+      t = (tMs - (ctx.beatOrigin || 0)) / 1000;
+    }
+    const wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / period - dir * pos));
+    const r = { k: 1, col: null, m: 0, scale: false };
+    switch (fx.type) {
+      case 'breathe': case 'wave': r.k = 1 - depth * wave; break;
+      case 'colorwave': r.col = fx.c2 || [0, 0, 0]; r.m = wave * depth; break;
+      case 'gradient': {
+        // spokojnie przesuwające się przejście kolor sceny ↔ 2. kolor wzdłuż sali
+        const g = 0.5 - 0.5 * Math.cos(2 * Math.PI * (pos * 0.5 - dir * t / (period * 4)));
+        r.col = fx.c2 || [0, 0, 0]; r.m = g * depth; break;
+      }
+      case 'candle': r.k = 1 - depth * 0.7 * Math.pow(smoothNoise(seed, tAbs * 8 / period), 1.6); break;
+      case 'rainbow': r.col = hsv(frac(dir * pos * 0.85 - t / period)).map(v => v * 255); r.m = depth; r.scale = true; break;
+      case 'ocean': {
+        const w1 = Math.cos(2 * Math.PI * (t / period - dir * pos));
+        const w2 = Math.cos(2 * Math.PI * (t / (period * 1.7) + dir * pos * 1.6 + 0.3));
+        const v = 0.5 + 0.25 * (w1 + w2);
+        r.col = fx.c2 || [0, 180, 200]; r.m = v * depth * 0.8; r.k = 1 - depth * 0.45 * (1 - v); break;
+      }
+      case 'aurora': {
+        const n = smoothNoise(7, pos * 3 + dir * t / (period * 1.5));
+        const x = n * 3, i = Math.min(2, Math.floor(x));
+        r.col = mix3(AURORA[i], AURORA[i + 1], x - i); r.m = depth; r.scale = true;
+        r.k = 1 - depth * 0.5 * smoothNoise(11, pos * 2 - t / period); break;
+      }
+      case 'sunrise': {
+        // od zapalenia sceny: wolno ≈ 5 min, średnio ≈ 2,5 min, szybko ≈ 1 min; "w drugą stronę" = zachód
+        const dur = Math.max(30, (Number(fx.period) || 4) * 37.5);
+        const el = ctx.startedAt ? (tMs - ctx.startedAt) / 1000 : dur;
+        let lv = c01(el / dur); if (fx.reverse) lv = 1 - lv;
+        lv = lv * lv * (3 - 2 * lv);
+        r.k = 1 - depth * (1 - lv); r.col = WARM; r.m = depth * 0.7 * (1 - lv); r.scale = true; break;
+      }
+      case 'chase': r.k = (1 - depth) + depth * band(t / period * dir, pos, 0.14); break;
+      case 'bounce': { const tri = 1 - Math.abs(1 - 2 * frac(t / period)); const ph = dir > 0 ? tri : 1 - tri; r.k = (1 - depth) + depth * band(ph, pos, 0.14); break; }
+      case 'center': {
+        const pc = Math.abs(pos - 0.5) * 2;   // 0 = środek, 1 = brzegi
+        r.k = (1 - depth) + depth * band(t / period * dir, pc, 0.22); break;
+      }
+      case 'alternate': {
+        const v = c01(0.5 + 2 * Math.cos(2 * Math.PI * t / period));  // szybkie, miękkie przełączenie
+        r.k = 1 - depth * (1 - (parity ? v : 1 - v)); break;
+      }
+      case 'randomcolor': {
+        const x = t / period, step = Math.floor(x), f = frac(x);
+        const c1 = RANDOM[Math.floor(hash(seed, step) * 8)], c0 = RANDOM[Math.floor(hash(seed, step - 1) * 8)];
+        r.col = f < 0.2 ? mix3(c0, c1, f / 0.2) : c1; r.m = depth; r.scale = true; break;
+      }
+      case 'sparkle': { const step = Math.floor(tAbs * 8 / period * 3); if (hash(seed, step) < 0.12) { r.col = [255, 255, 255]; r.m = depth; } break; }
+      case 'flash': r.k = (1 - depth) + depth * Math.exp(-frac(t / period) * 5); break;
+      case 'meter': { const pp = dir > 0 ? pos : 1 - pos; r.k = pp <= frac(t / period) + 0.001 ? 1 : 1 - depth; break; }
+      case 'strobe': { const hz = Math.min(12, 12 / period); r.k = frac(t * hz) < 0.25 ? 1 : 1 - depth; break; }
+      case 'sound': case 'soundbar': {
+        const fresh = ctx.audioAt && (Date.now() - ctx.audioAt) < 1500;
+        if (!fresh) break;                      // brak mikrofonu → lampy świecą normalnie
+        const lv = c01(Number(ctx.audioLevel) || 0);
+        if (fx.type === 'sound') r.k = (1 - depth) + depth * lv;
+        else { const pp = dir > 0 ? pos : 1 - pos; r.k = pp <= lv ? 1 : 1 - depth; }
+        break;
+      }
+    }
+    return r;
+  }
 
   // Modyfikuje tablicę 512 wartości `out` (kanał 1 = indeks 0) wg efektów sceny w chwili tMs.
   // weight 0..1 — siła efektu (np. narastanie przy przejściu scen).
   // Fala liczona jest WEDŁUG POŁOŻENIA W POZIOMIE (plan sali + kolumna segmentu),
   // więc płynie przez salę od lewej do prawej, a rzędy jednej kolumny zmieniają się razem.
-  function applyEffects(snapshot, scene, out, tMs, weight) {
+  function applyEffects(snapshot, scene, out, tMs, weight, ctx) {
     if (!scene || !scene.data) return out;
-    weight = weight === undefined ? 1 : weight;
+    weight = weight === undefined || weight === null ? 1 : weight;
+    ctx = ctx || {};
     const fixtures = [...(snapshot.fixtures || [])].sort((a, b) => (a.pos_x || 0) - (b.pos_x || 0) || a.address - b.address);
-    const t = tMs / 1000;
     const done = new Uint8Array(512); // lampy-bliźniaki (ten sam adres) — efekt tylko raz na kanał
     // zakres X dla lamp z opcją "przez wszystkie lampy" (osobno dla każdego rodzaju efektu)
     const span = {};
     for (const f of fixtures) {
-      const e = scene.data[f.id]; const fx = e && e.fx;
-      if (!fx || !fx.across || !EFFECTS[fx.type]) continue;
-      const x = Number(f.pos_x) || 0;
-      const sp = span[fx.type] = span[fx.type] || { min: Infinity, max: -Infinity };
-      sp.min = Math.min(sp.min, x - PANEL_W / 2); sp.max = Math.max(sp.max, x + PANEL_W / 2);
+      const e = scene.data[f.id]; if (!e) continue;
+      for (const fx of [e.fx, e.fx2]) {
+        if (!validFx(fx) || !fx.across) continue;
+        const x = Number(f.pos_x) || 0;
+        const sp = span[fx.type] = span[fx.type] || { min: Infinity, max: -Infinity };
+        sp.min = Math.min(sp.min, x - PANEL_W / 2); sp.max = Math.max(sp.max, x + PANEL_W / 2);
+      }
     }
-    for (const f of fixtures) {
-      const e = scene.data[f.id]; const fx = e && e.fx;
-      if (!fx || !EFFECTS[fx.type]) continue;
+    fixtures.forEach((f, fi) => {
+      const e = scene.data[f.id]; if (!e) return;
+      const list = [e.fx, e.fx2].filter(validFx);
+      if (!list.length) return;
       const type = typeOf(snapshot, f); const L = layout(type);
       const base = f.address - 1;
-      const period = Math.max(0.2, Number(fx.period) || 4);
-      const depth = Math.max(0, Math.min(1, (fx.depth === undefined ? 100 : Number(fx.depth)) / 100)) * weight;
-      const dir = fx.reverse ? -1 : 1;
-      const sp = fx.across ? span[fx.type] : null;
       const fx0 = Number(f.pos_x) || 0;
       const units = L.segs.length ? L.segs : [null];
       const n = units.length;
       units.forEach((sg, i) => {
-        const p = segPos(type, i, n);
-        // pozycja tego segmentu w fali (0..1)
-        let pos;
-        if (sp && sp.max > sp.min) {
-          const x = fx.type === 'breathe' ? fx0 : fx0 - PANEL_W / 2 + (p.col + 0.5) / p.cols * PANEL_W;
-          pos = (x - sp.min) / (sp.max - sp.min);
-        } else {
-          pos = fx.type === 'breathe' ? 0 : (p.cols > 1 ? p.col / p.cols : 0);
-        }
-        const wave = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / period - dir * pos));
         const at = (k) => (k === undefined ? -1 : base + k);
+        // kanały tego segmentu
+        const idxs = sg ? ['red', 'green', 'blue', 'white'].map(c => at(sg[c])).filter(x => x >= 0 && x < 512)
+          : (L.dimmer >= 0 && base + L.dimmer < 512 ? [base + L.dimmer] : []);
+        if (!idxs.length || idxs.some(x => done[x])) return;
+        const p = segPos(type, i, n);
         const seed = (f.address * 131 + i * 17) | 0;
-        // Każdy efekt daje: k = mnożnik jasności (0..1) albo col = kolor do wmieszania (m = ile)
-        let k = 1, col = null, m = 0;
-        switch (fx.type) {
-          case 'breathe': case 'wave': k = 1 - depth * wave; break;
-          case 'colorwave': col = fx.c2 || [0, 0, 0]; m = wave * depth; break;
-          case 'candle': k = 1 - depth * 0.7 * Math.pow(smoothNoise(seed, t * 8 / period), 1.6); break;
-          case 'rainbow': {
-            const h = hsv(frac(dir * pos * 0.85 - t / period));
-            col = h.map(v => v * 255); m = depth; col.__scaleToBase = true; break;
+        const parity = (p.col + p.row + fi) % 2;
+        for (const fx of list) {
+          const depth = c01((fx.depth === undefined ? 100 : Number(fx.depth)) / 100) * weight;
+          const sp = fx.across ? span[fx.type] : null;
+          let pos;
+          if (sp && sp.max > sp.min) {
+            const x = WHOLE[fx.type] ? fx0 : fx0 - PANEL_W / 2 + (p.col + 0.5) / p.cols * PANEL_W;
+            pos = (x - sp.min) / (sp.max - sp.min);
+          } else {
+            pos = WHOLE[fx.type] ? 0 : (p.cols > 1 ? p.col / p.cols : 0);
           }
-          case 'chase': k = (1 - depth) + depth * band(t / period * dir, pos, 0.14); break;
-          case 'bounce': { const tri = 1 - Math.abs(1 - 2 * frac(t / period)); const ph = dir > 0 ? tri : 1 - tri; k = (1 - depth) + depth * band(ph, pos, 0.14); break; }
-          case 'sparkle': { const step = Math.floor(t * 8 / period * 3); if (hash(seed, step) < 0.12) { col = [255, 255, 255]; m = depth; } break; }
-          case 'strobe': { const hz = 12 / period; k = frac(t * hz) < 0.25 ? 1 : 1 - depth; break; }
+          const r = fxValue(fx, pos, p, seed, parity, tMs, ctx, depth);
+          if (sg) {
+            if (r.col && r.m > 0) {
+              let scale = 1;
+              if (r.scale) { const b = Math.max(out[at(sg.red)] || 0, out[at(sg.green)] || 0, out[at(sg.blue)] || 0); scale = b / 255; }
+              [['red', 0], ['green', 1], ['blue', 2]].forEach(([kk, j]) => {
+                const idx = at(sg[kk]); if (idx < 0 || idx > 511) return;
+                out[idx] = out[idx] * (1 - r.m) + r.col[j] * scale * r.m;
+              });
+            }
+            if (r.k !== 1) idxs.forEach(x => { out[x] = out[x] * r.k; });
+          } else if (r.k !== 1) {
+            // lampa bez kolorów — działa tylko jasność
+            idxs.forEach(x => { out[x] = out[x] * r.k; });
+          }
         }
-        if (col && sg) {
-          // tęcza: kolor w jasności sceny
-          let scale = 1;
-          if (col.__scaleToBase) { const b = Math.max(out[at(sg.red)] || 0, out[at(sg.green)] || 0, out[at(sg.blue)] || 0); scale = b / 255; }
-          [['red', 0], ['green', 1], ['blue', 2]].forEach(([kk, j]) => {
-            const idx = at(sg[kk]); if (idx < 0 || idx > 511 || done[idx]) return;
-            out[idx] = clamp(out[idx] * (1 - m) + col[j] * scale * m); done[idx] = 1;
-          });
-        } else {
-          if (col && !sg) k = 1; // lampa bez kolorów — efekt kolorowy nic nie robi
-          if (sg) ['red', 'green', 'blue', 'white'].forEach(c => { const idx = at(sg[c]); if (idx >= 0 && idx < 512 && !done[idx]) { out[idx] = clamp(out[idx] * k); done[idx] = 1; } });
-          else { const idx = base + L.dimmer; if (L.dimmer >= 0 && idx < 512 && !done[idx]) { out[idx] = clamp(out[idx] * k); done[idx] = 1; } }
-        }
+        idxs.forEach(x => { out[x] = clamp(out[x]); done[x] = 1; });
       });
-    }
+    });
     return out;
   }
 
   function hasEffects(scene) {
-    return !!(scene && scene.data && Object.values(scene.data).some(e => e && e.fx && EFFECTS[e.fx.type]));
+    return !!(scene && scene.data && Object.values(scene.data).some(e => e && (validFx(e.fx) || validFx(e.fx2))));
+  }
+  function usesSound(scene) {
+    return !!(scene && scene.data && Object.values(scene.data).some(e => e && [e.fx, e.fx2].some(f => f && (f.type === 'sound' || f.type === 'soundbar'))));
+  }
+  function usesBeat(scene) {
+    return !!(scene && scene.data && Object.values(scene.data).some(e => e && [e.fx, e.fx2].some(f => validFx(f) && f.sync)));
   }
 
-  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, layout, segPos, EFFECTS, EFFECT_GROUPS };
+  const api = { sceneToChannels, intensityMask, previewColor, typeOf, clamp, applyEffects, hasEffects, usesSound, usesBeat, layout, segPos, EFFECTS, EFFECT_GROUPS, NEEDS_C2, NO_TEMPO, beatsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Render = api;
 })(typeof window !== 'undefined' ? window : globalThis);

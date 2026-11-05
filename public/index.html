@@ -44,6 +44,13 @@
   .vslider { width: 64px; border-radius: 16px; background: #1f232b; border: 1px solid var(--line2); position: relative; overflow: hidden; touch-action: none; cursor: ns-resize; min-height: 120px; }
   .vslider div { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(var(--gold-2), var(--gold-1)); }
   .fade { height: 72px; border-radius: 16px; font-size: 18px; }
+  .rhythm { display: flex; gap: 10px; }
+  .tap { flex: 1; height: 72px; border-radius: 16px; border: 1px solid #4b3a7a; background: #221a36; color: #ddd0ff; font-size: 22px; font-weight: 800; letter-spacing: .06em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .tap small { font-size: 13px; font-weight: 500; color: #a99bd6; font-variant-numeric: tabular-nums; }
+  .tap.flash { background: #3a2a63; }
+  .mic { width: 72px; height: 72px; border-radius: 16px; border: 1px solid var(--line2); background: #1f232b; font-size: 26px; position: relative; }
+  .mic.on { border-color: var(--ok); background: var(--ok-bg); }
+  .mic i { position: absolute; left: 8px; right: 8px; bottom: 6px; height: 4px; border-radius: 2px; background: var(--ok); transform-origin: left; transform: scaleX(0); }
   .off { height: 88px; border-radius: 16px; border: none; background: var(--red); color: #fff; font-size: 22px; font-weight: 800; letter-spacing: .02em; }
   footer { height: 84px; border-top: 1px solid var(--line); padding: 0 28px; display: flex; align-items: center; gap: 12px; flex: none; overflow-x: auto; }
   footer .lbl { font-size: 14px; color: var(--dim); margin-right: 4px; white-space: nowrap; }
@@ -71,7 +78,7 @@
     .mrow { flex-direction: row; align-items: center; }
     .pm { flex-direction: row; } .pm button { width: 48px; height: 48px; font-size: 24px; }
     .vslider { display: none; }
-    .fade { height: 56px; } .off { height: 60px; font-size: 18px; }
+    .fade { height: 56px; } .tap, .mic { height: 56px; } .off { height: 60px; font-size: 18px; }
     footer { position: sticky; bottom: 0; background: var(--bg); padding: 10px 18px; height: auto; }
   }
 </style>
@@ -112,6 +119,10 @@
         <div class="vslider" id="mSlider" role="slider" aria-label="Jasność wszystkiego" tabindex="0"><div id="mFill" style="height:100%"></div></div>
       </div>
     </section>
+    <div class="rhythm">
+      <button class="tap" id="tap" aria-label="Stukaj w rytm muzyki">TAP<small id="bpm">stukaj w rytm</small></button>
+      <button class="mic" id="mic" aria-label="Mikrofon — światła reagują na muzykę" title="Mikrofon: światła reagują na muzykę (efekty „Muzyka”)">🎤<i id="micLvl"></i></button>
+    </div>
     <button class="btn danger fade" id="fadeOff">Wygaś płynnie</button>
     <button class="off" id="off">WSZYSTKO OFF</button>
   </aside>
@@ -150,7 +161,7 @@ function render() {
     pb.innerHTML = '⏳ Czekają nowe sceny — wejdą po zakończeniu wydarzenia. <button class="btn" style="height:40px;margin-left:auto" id="applyP">Wczytaj teraz</button>';
     $('applyP').onclick = () => Live.post('/api/pending/apply');
   } else pb.classList.add('hidden');
-  renderScenes(); renderMaster(); renderEvents();
+  renderScenes(); renderMaster(); renderEvents(); renderRhythm();
 }
 
 function renderScenes() {
@@ -194,6 +205,61 @@ $('mDown').onclick = () => sendMaster((masterLocal ?? S.player.master) - 10);
 
 $('off').onclick = () => Live.post('/api/blackout', { fade_ms: 0 });
 $('fadeOff').onclick = () => Live.post('/api/blackout', { fade_ms: 3000 });
+
+// --- rytm: TAP (stukanie w rytm) i mikrofon
+function renderRhythm() {
+  const bpm = S.player.bpm || 0;
+  $('bpm').textContent = bpm ? Math.round(bpm) + ' BPM' + (S.player.usesBeat ? ' · scena w rytm' : '') : 'stukaj w rytm';
+  // podpowiedź: scena reaguje na muzykę, a mikrofon wyłączony
+  $('mic').style.borderColor = !micOn && S.player.usesSound ? 'var(--warn)' : '';
+}
+let tapHold = null;
+$('tap').addEventListener('pointerdown', () => {
+  Live.post('/api/tap');
+  $('tap').classList.add('flash'); setTimeout(() => $('tap').classList.remove('flash'), 120);
+  // przytrzymanie 1,5 s = wyłącz rytm
+  tapHold = setTimeout(() => { Live.post('/api/bpm', { bpm: 0 }); Live.toast && Live.toast('Rytm wyłączony'); }, 1500);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('tap').addEventListener(ev, () => clearTimeout(tapHold)));
+
+let micOn = false, micStream = null, micTimer = null, micCtx = null;
+async function startMic() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    Live.toast && Live.toast('Brak dostępu do mikrofonu — zezwól w przeglądarce (ikonka kłódki przy adresie).');
+    return stopMic();
+  }
+  micCtx = new (window.AudioContext || window.webkitAudioContext)();
+  // po automatycznym starcie przeglądarka może wstrzymać dźwięk do pierwszego dotknięcia ekranu
+  if (micCtx.state === 'suspended') { micCtx.resume().catch(() => {}); document.addEventListener('pointerdown', () => micCtx && micCtx.resume(), { once: true }); }
+  const src = micCtx.createMediaStreamSource(micStream);
+  const an = micCtx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let peak = 0.05, smooth = 0;
+  micOn = true; $('mic').classList.add('on'); localStorage.setItem('mic', '1');
+  micTimer = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    peak = Math.max(rms, peak * 0.995, 0.02);          // samodzielne dopasowanie czułości
+    let lv = Math.min(1, rms / peak);
+    lv = lv < 0.15 ? 0 : (lv - 0.15) / 0.85;           // cisza = ciemno
+    smooth = lv > smooth ? lv : smooth * 0.8 + lv * 0.2; // szybko w górę, łagodnie w dół
+    $('micLvl').style.transform = 'scaleX(' + smooth.toFixed(2) + ')';
+    fetch('/api/audio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: +smooth.toFixed(3) }) }).catch(() => {});
+  }, 50);
+}
+function stopMic() {
+  micOn = false; $('mic').classList.remove('on'); $('micLvl').style.transform = 'scaleX(0)';
+  clearInterval(micTimer);
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  if (micCtx) micCtx.close().catch(() => {});
+  micStream = micCtx = null;
+}
+$('mic').onclick = () => { if (micOn) { stopMic(); localStorage.removeItem('mic'); } else startMic(); };
+// mikrofon zostaje włączony po odświeżeniu strony — tylko na komputerze w kościele
+if (localStorage.getItem('mic') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) startMic();
 
 // --- wydarzenia
 function renderEvents() {

@@ -170,6 +170,7 @@ class SwiatlaInstance extends InstanceBase {
 		v.event_mode = st.event.mode === 'manual' ? 'ręcznie' : 'auto'
 		v.master = Math.round(st.player.master)
 		v.lamps = st.dmx && st.dmx.connected ? 'OK' : 'BRAK'
+		v.bpm = st.player.bpm ? Math.round(st.player.bpm) : 0
 		this.setVariableValues(v)
 	}
 
@@ -195,6 +196,7 @@ class SwiatlaInstance extends InstanceBase {
 			{ variableId: 'event_mode', name: 'Tryb wydarzenia (auto/ręcznie)' },
 			{ variableId: 'master', name: 'Jasność wszystkiego (%)' },
 			{ variableId: 'lamps', name: 'Połączenie z lampami (OK/BRAK)' },
+			{ variableId: 'bpm', name: 'Rytm (BPM, 0 = wyłączony)' },
 		)
 		this.setVariableDefinitions(vars)
 
@@ -240,6 +242,21 @@ class SwiatlaInstance extends InstanceBase {
 				],
 				callback: async (a) => {
 					await this.call('/api/master/' + (a.options.mode === 'set' ? Math.round(a.options.value) : a.options.mode))
+				},
+			},
+			tap: {
+				name: 'Rytm: TAP (stukaj w rytm muzyki)',
+				description: 'Stuknij kilka razy w rytm — efekty „w rytm muzyki” dopasują tempo',
+				options: [],
+				callback: async () => {
+					await this.call('/api/tap')
+				},
+			},
+			bpm: {
+				name: 'Rytm: ustaw BPM / wyłącz',
+				options: [{ type: 'number', id: 'bpm', label: 'BPM (0 = wyłącz rytm)', default: 0, min: 0, max: 240 }],
+				callback: async (a) => {
+					await this.call('/api/bpm/' + Math.round(a.options.bpm || 0))
 				},
 			},
 			event: {
@@ -357,6 +374,22 @@ class SwiatlaInstance extends InstanceBase {
 			name: 'Jasność 100%',
 			style: { text: 'Jasność\\n100%', size: '18', color: C.white, bgcolor: C.gold },
 			steps: [{ down: [{ actionId: 'master', options: { mode: 'set', value: 100 } }], up: [] }],
+			feedbacks: [],
+		}
+		presets.tap = {
+			type: 'button',
+			category: 'Rytm',
+			name: 'TAP — stukaj w rytm',
+			style: { text: `TAP\n$(${L}:bpm) BPM`, size: '18', color: C.white, bgcolor: 0x3a2a63 },
+			steps: [{ down: [{ actionId: 'tap', options: {} }], up: [] }],
+			feedbacks: [],
+		}
+		presets.bpm_off = {
+			type: 'button',
+			category: 'Rytm',
+			name: 'Wyłącz rytm',
+			style: { text: 'Rytm\nOFF', size: '18', color: C.white, bgcolor: C.black },
+			steps: [{ down: [{ actionId: 'bpm', options: { bpm: 0 } }], up: [] }],
 			feedbacks: [],
 		}
 		presets.status = {

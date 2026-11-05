@@ -178,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.12.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -223,7 +223,7 @@ $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(
   const { data } = await sb.auth.getSession();
   if (data.session) start(); else $('login').classList.remove('hidden');
   // czy panel jest otwarty na komputerze w kościele (wtedy można podglądać na żywo)
-  try { const r = await fetch('/api/status', { signal: AbortSignal.timeout(1500) }); S.local = r.ok; } catch { S.local = false; }
+  try { const r = await fetch('/api/status', { signal: AbortSignal.timeout(1500) }); S.local = r.ok; if (r.ok) { const st = await r.json(); S.liveBpm = st.player && st.player.bpm || 0; } } catch { S.local = false; }
   if (S.local) {
     $('backCtl').classList.remove('hidden'); $('fsBtn').classList.remove('hidden');
     $('fsBtn').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
@@ -400,7 +400,7 @@ function applyEntry(f) {
     if (s.blue !== undefined) e.ch[s.blue] = Math.round(base[2] * kk);
   });
   if (a.dimmer >= 0) e.ch[a.dimmer] = Math.round(255 * k);
-  if (e.fx) e.fx.c2 = fromHex(e.fx.c2hex || '#8a2be2').map(v => Math.round(v * (a.dimmer >= 0 ? 1 : k)));
+  [e.fx, e.fx2].forEach(fx => { if (fx) fx.c2 = fromHex(fx.c2hex || Render.NEEDS_C2[fx.type] || '#8a2be2').map(v => Math.round(v * (a.dimmer >= 0 ? 1 : k))); });
 }
 
 function renderSceneEditor() {
@@ -544,7 +544,10 @@ function startAnim() {
   const loop = (now) => {
     if (!draft || !$('plan') || !Render.hasEffects(draft)) { animOn = false; if (draft && $('plan')) drawColors(); return; }
     const snap = { types: S.types, fixtures: S.fixtures };
-    drawColors(Render.applyEffects(snap, draft, Render.sceneToChannels(snap, draft), now));
+    // podgląd: rytm z kościoła (albo 120 BPM), udawany dźwięk, wschód słońca od ostatniej zmiany
+    const fakeAudio = 0.5 + 0.5 * Math.sin(now / 180) * Math.sin(now / 470);
+    const ctx = { bpm: S.liveBpm || 120, beatOrigin: 0, audioLevel: fakeAudio, audioAt: Date.now(), startedAt: S.fxStart || 1 };
+    drawColors(Render.applyEffects(snap, draft, Render.sceneToChannels(snap, draft), now, 1, ctx));
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -552,7 +555,31 @@ function startAnim() {
 
 // ---------- inspektor ----------
 function selFixtures() { return S.fixtures.filter(f => S.sel.has(f.id)); }
-function changeSel(fn) { selFixtures().forEach(f => { const e = entryOf(f); fn(e, f); applyEntry(f); }); drawColors(); startAnim(); setDirty(); renderInspector(); }
+function changeSel(fn) { S.fxStart = performance.now(); selFixtures().forEach(f => { const e = entryOf(f); fn(e, f); applyEntry(f); }); drawColors(); startAnim(); setDirty(); renderInspector(); }
+
+// Ustawienia jednego efektu (key = 'fx' albo 'fx2')
+function fxSettings(key, fx, many) {
+  if (!fx) return '';
+  const id = (n) => key + '_' + n;
+  const needC2 = Render.NEEDS_C2[fx.type];
+  const noTempo = Render.NO_TEMPO[fx.type];
+  const tempoName = fx.type === 'sunrise' ? 'Czas' : 'Tempo';
+  const tempoLbl = fx.type === 'sunrise' ? [['5 min', 8], ['2,5 min', 4], ['1 min', 1.5]] : TEMPO;
+  const warn = fx.type === 'strobe' ? '<div class="hint" style="color:var(--warn)">⚠ Strobo może przeszkadzać osobom wrażliwym na błyski — używaj z umiarem.</div>'
+    : fx.type === 'sound' || fx.type === 'soundbar' ? '<div class="hint">🎤 Działa, gdy na ekranie sterowania w kościele włączony jest mikrofon. Bez mikrofonu lampy świecą normalnie. Tu w podglądzie dźwięk jest udawany.</div>'
+    : fx.type === 'sunrise' ? '<div class="hint">Lampy rozjaśniają się od włączenia sceny. „W drugą stronę” = zachód (powolne gaśnięcie).</div>' : '';
+  return `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">${warn}
+    ${needC2 ? `<div style="display:flex;align-items:center;gap:10px;font-size:14px" class="muted">2. kolor <input type="color" id="${id('c2')}" value="${fx.c2hex || needC2}" style="width:64px;height:34px;border:1px solid var(--line2);border-radius:6px;background:none"></div>` : ''}
+    ${noTempo ? '' : `<div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">${tempoName}</span><div class="seg3" style="flex:1">${tempoLbl.map(([n, v]) => `<button data-k="${key}" data-tempo="${v}" class="${Math.abs((fx.period || 4) - v) < 0.01 ? 'sel' : ''}">${n}</button>`).join('')}</div></div>`}
+    <div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">Siła</span><div class="seg3" style="flex:1">${STRENGTH.map(([n, v]) => `<button data-k="${key}" data-str="${v}" class="${(fx.depth ?? 60) === v ? 'sel' : ''}">${n}</button>`).join('')}</div></div>
+    ${noTempo || fx.type === 'sunrise' ? '' : `<div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.sync ? 'on' : ''}" data-k="${key}" data-flag="sync" aria-label="W rytm muzyki"></button><span class="muted" style="font-size:14px">w rytm muzyki (przycisk TAP)</span></div>`}
+    <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.across ? 'on' : ''}" data-k="${key}" data-flag="across" aria-label="Przez wszystkie lampy"></button><span class="muted" style="font-size:14px">przez wszystkie zaznaczone lampy</span></div>
+    <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.reverse ? 'on' : ''}" data-k="${key}" data-flag="reverse" aria-label="W drugą stronę"></button><span class="muted" style="font-size:14px">w drugą stronę</span></div>
+  </div>`;
+}
+function fxOptions(sel) {
+  return Render.EFFECT_GROUPS.map(([g, list]) => `<optgroup label="${g}">${list.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${Render.EFFECTS[k]}</option>`).join('')}</optgroup>`).join('');
+}
 
 function renderInspector() {
   const box = $('insp'); const fs = selFixtures();
@@ -579,15 +606,14 @@ function renderInspector() {
     <section><h2>Efekt</h2>
       <div class="grid2"><button class="btn ${!fx ? 'sel' : ''}" data-fx="">Brak</button></div>
       ${Render.EFFECT_GROUPS.map(([g, list]) => `<div class="hint" style="margin:10px 0 6px">${g}</div><div class="grid2">${list.map(k => `<button class="btn ${(fx ? fx.type : '') === k ? 'sel' : ''}" data-fx="${k}">${Render.EFFECTS[k]}</button>`).join('')}</div>`).join('')}
-      ${fx && fx.type === 'strobe' ? '<div class="hint" style="margin-top:8px;color:var(--warn)">⚠ Strobo może przeszkadzać osobom wrażliwym na błyski — używaj z umiarem.</div>' : ''}
-      ${fx ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
-        ${fx.type === 'colorwave' ? `<div style="display:flex;align-items:center;gap:10px;font-size:14px" class="muted">2. kolor <input type="color" id="c2" value="${fx.c2hex || '#8a2be2'}" style="width:64px;height:34px;border:1px solid var(--line2);border-radius:6px;background:none"></div>` : ''}
-        <div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">Tempo</span><div class="seg3" style="flex:1">${TEMPO.map(([n, v]) => `<button data-tempo="${v}" class="${Math.abs((fx.period || 4) - v) < 0.01 ? 'sel' : ''}">${n}</button>`).join('')}</div></div>
-        <div style="display:flex;align-items:center;gap:10px"><span class="muted" style="font-size:14px;width:60px">Siła</span><div class="seg3" style="flex:1">${STRENGTH.map(([n, v]) => `<button data-str="${v}" class="${(fx.depth ?? 60) === v ? 'sel' : ''}">${n}</button>`).join('')}</div></div>
-        <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.across ? 'on' : ''}" id="across" aria-label="Fala przez wszystkie lampy"></button><span class="muted" style="font-size:14px">fala przez wszystkie zaznaczone lampy</span></div>
-        <div style="display:flex;align-items:center;gap:10px"><button class="toggle ${fx.reverse ? 'on' : ''}" id="reverse" aria-label="W drugą stronę"></button><span class="muted" style="font-size:14px">w drugą stronę</span></div>
-      </div>` : ''}
+      ${fxSettings('fx', fx)}
     </section>
+    ${fx ? `<section><h2>Drugi efekt</h2>
+      ${first.fx2 ? `<div style="display:flex;gap:8px"><select class="in" id="fx2type" style="flex:1" aria-label="Drugi efekt">${fxOptions(first.fx2.type)}</select><button class="btn" id="fx2del" aria-label="Usuń drugi efekt">✕</button></div>
+        <div class="hint" style="margin-top:6px">Działa razem z pierwszym, np. „Tęcza” + „Oddychanie”.</div>
+        ${fxSettings('fx2', first.fx2)}`
+      : `<button class="btn" id="fx2add" style="width:100%">+ Dodaj drugi efekt na te lampy</button>`}
+    </section>` : ''}
     ${single && sa.others.length ? `<details><summary class="hint" style="cursor:pointer">Inne kanały (${sa.others.length})</summary><div id="others" style="display:grid;gap:8px;margin-top:8px"></div></details>` : ''}
     <button class="btn light" id="scSave" style="margin-top:auto;height:56px;font-size:17px">${S.dirtyScene ? 'Zapisz scenę *' : 'Zapisz scenę'}</button>`;
 
@@ -601,14 +627,17 @@ function renderInspector() {
   };
   $('bright').onchange = () => renderInspector();
   box.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => changeSel(e => {
-    if (!b.dataset.fx) delete e.fx;
-    else e.fx = Object.assign({ period: 4, depth: 60, c2hex: '#8a2be2', across: fs.length > 1, reverse: false }, fx || {}, e.fx || {}, { type: b.dataset.fx });
+    if (!b.dataset.fx) { delete e.fx; delete e.fx2; }
+    else e.fx = Object.assign({ period: 4, depth: 60, across: fs.length > 1, reverse: false }, fx || {}, e.fx || {}, { type: b.dataset.fx });
   }));
-  box.querySelectorAll('[data-tempo]').forEach(b => b.onclick = () => changeSel(e => { if (e.fx) e.fx.period = Number(b.dataset.tempo); }));
-  box.querySelectorAll('[data-str]').forEach(b => b.onclick = () => changeSel(e => { if (e.fx) e.fx.depth = Number(b.dataset.str); }));
-  if ($('c2')) $('c2').oninput = (ev) => { selFixtures().forEach(f => { const e = entryOf(f); if (e.fx) { e.fx.c2hex = ev.target.value; applyEntry(f); } }); setDirty(); };
-  if ($('across')) $('across').onclick = () => changeSel(e => { if (e.fx) e.fx.across = !fx.across; });
-  if ($('reverse')) $('reverse').onclick = () => changeSel(e => { if (e.fx) e.fx.reverse = !fx.reverse; });
+  const cur = { fx, fx2: first.fx2 };
+  box.querySelectorAll('[data-tempo]').forEach(b => b.onclick = () => changeSel(e => { const f = e[b.dataset.k]; if (f) f.period = Number(b.dataset.tempo); }));
+  box.querySelectorAll('[data-str]').forEach(b => b.onclick = () => changeSel(e => { const f = e[b.dataset.k]; if (f) f.depth = Number(b.dataset.str); }));
+  box.querySelectorAll('[data-flag]').forEach(b => b.onclick = () => { const k = b.dataset.k, fl = b.dataset.flag, v = !(cur[k] && cur[k][fl]); changeSel(e => { if (e[k]) e[k][fl] = v; }); });
+  ['fx', 'fx2'].forEach(k => { const el = $(k + '_c2'); if (el) el.oninput = (ev) => { selFixtures().forEach(f => { const e = entryOf(f); if (e[k]) { e[k].c2hex = ev.target.value; applyEntry(f); } }); setDirty(); }; });
+  if ($('fx2add')) $('fx2add').onclick = () => changeSel(e => { if (e.fx && !e.fx2) e.fx2 = { type: e.fx.type === 'breathe' ? 'rainbow' : 'breathe', period: 8, depth: 30, across: e.fx.across, reverse: false }; });
+  if ($('fx2del')) $('fx2del').onclick = () => changeSel(e => { delete e.fx2; });
+  if ($('fx2type')) $('fx2type').onchange = (ev) => changeSel(e => { if (e.fx) e.fx2 = Object.assign({ period: 8, depth: 30, across: e.fx.across }, cur.fx2 || {}, e.fx2 || {}, { type: ev.target.value }); });
   if ($('others')) sa.others.forEach(i => {
     const c = typeById(single.type_id).channels[i]; const e = entryOf(single);
     const row = document.createElement('div'); row.className = 'ctrl';

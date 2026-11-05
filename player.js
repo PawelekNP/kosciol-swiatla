@@ -22,6 +22,9 @@ class Player {
     this.layerB = { base: ZERO(), scene: null, snap: null };  // to, do czego przechodzimy
     this.fadeStart = 0; this.fadeMs = 0;
     this.out = ZERO();                        // to, co świeci (przed masterem)
+    // Rytm i dźwięk dla efektów
+    this.bpm = 0; this.beatOrigin = 0; this.taps = [];
+    this.audioLevel = 0; this.audioAt = 0;
     setInterval(() => this._tick(), TICK_MS);
   }
 
@@ -78,6 +81,34 @@ class Player {
     if (ch >= 1 && ch <= 512) this.manual.set(ch, Math.max(0, Math.min(255, Math.round(value))));
   }
 
+  // Tap tempo: kolejne stuknięcia w rytm → BPM (średnia z ostatnich)
+  tap(now = Date.now()) {
+    const last = this.taps[this.taps.length - 1];
+    if (last && now - last > 2000) this.taps = [];       // przerwa = liczymy od nowa
+    this.taps.push(now);
+    if (this.taps.length > 8) this.taps.shift();
+    if (this.taps.length >= 2) {
+      const d = (this.taps[this.taps.length - 1] - this.taps[0]) / (this.taps.length - 1);
+      this.bpm = Math.round(Math.max(30, Math.min(240, 60000 / d)) * 10) / 10;
+    }
+    this.beatOrigin = now;                                // efekty "w rytm" startują od tego uderzenia
+    return this.bpm;
+  }
+  setBpm(v) {
+    v = Number(v) || 0;
+    this.bpm = v <= 0 ? 0 : Math.round(Math.max(30, Math.min(240, v)) * 10) / 10;
+    this.taps = [];
+    if (!this.beatOrigin) this.beatOrigin = Date.now();
+    return this.bpm;
+  }
+  setAudio(level) {
+    this.audioLevel = Math.max(0, Math.min(1, Number(level) || 0));
+    this.audioAt = Date.now();
+  }
+  _ctx(layer) {
+    return { bpm: this.bpm, beatOrigin: this.beatOrigin, audioLevel: this.audioLevel, audioAt: this.audioAt, startedAt: layer.startedAt || 0 };
+  }
+
   _progress() { return this.fadeMs ? Math.min(1, (Date.now() - this.fadeStart) / this.fadeMs) : 1; }
 
   _switchTo(layer, ms) {
@@ -87,13 +118,18 @@ class Player {
     if (this._progress() >= 1) this.layerA = this.layerB;
     else this.layerA = { base: this.out.slice(), scene: null, snap: null };
     this.layerB = layer;
+    // czas startu sceny (dla "wschodu słońca"); odświeżenie tej samej sceny zachowuje start
+    if (layer.scene) {
+      if (!this._start || this._start.id !== layer.scene.id) this._start = { id: layer.scene.id, at: Date.now() };
+      layer.startedAt = this._start.at;
+    } else this._start = null;
     this.fadeStart = Date.now();
     this.fadeMs = Math.max(0, ms || 0);
   }
 
   _render(layer, now, into) {
     for (let i = 0; i < 512; i++) into[i] = layer.base[i];
-    if (layer.scene && Render.hasEffects(layer.scene)) Render.applyEffects(layer.snap || this.snapshot || {}, layer.scene, into, now);
+    if (layer.scene && Render.hasEffects(layer.scene)) Render.applyEffects(layer.snap || this.snapshot || {}, layer.scene, into, now, 1, this._ctx(layer));
     return into;
   }
 
@@ -119,7 +155,11 @@ class Player {
 
   status() {
     const sc = this.activeSceneId ? this._scene(this.activeSceneId) : null;
-    return { activeSceneId: this.activeSceneId, activeSceneName: sc ? sc.name : null, master: this.master, previewing: !!this.previewing };
+    const live = this.layerB.scene;
+    return {
+      activeSceneId: this.activeSceneId, activeSceneName: sc ? sc.name : null, master: this.master, previewing: !!this.previewing,
+      bpm: this.bpm, usesSound: Render.usesSound(live), usesBeat: Render.usesBeat(live)
+    };
   }
 }
 

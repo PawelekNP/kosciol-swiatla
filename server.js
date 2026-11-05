@@ -28,6 +28,7 @@ function saveConfig(cfg) {
 const config = loadConfig();
 const dmx = new DmxOutput();
 const player = new Player(dmx);
+if (config.bpm) player.setBpm(config.bpm);
 
 // dane chmury: adres i klucz publiczny z public/config.js, login/hasło komputera z config.json
 const pubCfg = (() => {
@@ -132,6 +133,12 @@ function readBody(req) {
 }
 
 // ---- Pełny stan dla ekranów (strumień na żywo) ----
+let bpmTimer = null;
+function saveBpmSoon() {
+  clearTimeout(bpmTimer);
+  bpmTimer = setTimeout(() => { config.bpm = player.bpm; saveConfig(config); }, 3000);
+}
+
 function fullState() {
   return {
     version: VERSION,
@@ -236,6 +243,15 @@ const server = http.createServer(async (req, res) => {
       if (!sc) return sendJson(res, 404, { error: 'Brak sceny nr ' + m[1] });
       player.play(sc.id);
       return sendJson(res, 200, player.status());
+    }
+    // ---- rytm (tap tempo) i dźwięk ----
+    if (url.pathname === '/api/tap') { const bpm = player.tap(); saveBpmSoon(); return sendJson(res, 200, { bpm }); }
+    if ((m = url.pathname.match(/^\/api\/bpm\/(\d+(?:\.\d+)?)$/))) { const bpm = player.setBpm(Number(m[1])); saveBpmSoon(); return sendJson(res, 200, { bpm }); }
+    if (url.pathname === '/api/bpm' && req.method === 'POST') { const { bpm } = await readBody(req); const v = player.setBpm(bpm); saveBpmSoon(); return sendJson(res, 200, { bpm: v }); }
+    if (url.pathname === '/api/audio' && req.method === 'POST') {
+      const { level } = await readBody(req);
+      player.setAudio(level);
+      res.writeHead(204); return res.end();
     }
     if (url.pathname === '/api/off') { player.blackout(Number(url.searchParams.get('fade') || 0)); return sendJson(res, 200, { ok: true }); }
     if ((m = url.pathname.match(/^\/api\/master\/(up|down|\d+)$/))) {
