@@ -178,7 +178,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -424,7 +424,7 @@ function renderSceneEditor() {
       <span class="l" style="margin-right:4px">Zaznacz:</span>
       <button class="chip" data-g="*">Wszystkie</button>
       ${groups.map(g => `<button class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}
-      <span class="hint" style="margin-left:auto">Dotknij lampę, żeby ją wybrać · kilka naraz: przyciski grup albo Ctrl+klik</span>
+      <span class="hint" style="margin-left:auto">Grupy możesz łączyć (dotknij kilka) · dotknięcie lampy = tylko ta lampa</span>
     </div>
     <div class="plan" id="plan"></div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -438,10 +438,17 @@ function renderSceneEditor() {
   $('scName').oninput = () => { draft.name = $('scName').value; setDirty(); };
   $('scFade').onchange = () => { draft.fade_ms = Number($('scFade').value); setDirty(); };
   $('scEvent').onchange = () => { draft.event_id = $('scEvent').value || null; setDirty(); };
+  // Grupy działają jak przełączniki: można zaznaczyć kilka grup naraz
   box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
     const g = b.dataset.g;
-    S.sel = new Set(S.fixtures.filter(f => g === '*' || f.grp === g).map(f => f.id)); S.segSel = null;
-    drawSelection(); renderInspector();
+    if (g === '*') { S.selGroups = new Set(); S.sel = new Set(S.fixtures.map(f => f.id)); }
+    else {
+      if (!S.selGroups) S.selGroups = new Set();
+      if (S.selGroups.has(g)) { if (S.selGroups.size > 1) S.selGroups.delete(g); }
+      else S.selGroups.add(g);
+      S.sel = new Set(S.fixtures.filter(f => S.selGroups.has(f.grp)).map(f => f.id));
+    }
+    S.segSel = null; drawSelection(); renderInspector();
   });
   if ($('liveT')) $('liveT').onclick = () => setLive(!S.live);
   $('scDup').onclick = async () => {
@@ -502,6 +509,7 @@ function buildPlan(el, editable) {
     if (!editable) d.onclick = (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) { if (S.sel.has(f.id) && S.sel.size > 1) S.sel.delete(f.id); else S.sel.add(f.id); }
       else S.sel = new Set([f.id]);
+      S.selGroups = new Set();
       S.segSel = null; drawSelection(); renderInspector();
     };
     else enableDrag(d, el, f);
@@ -510,9 +518,10 @@ function buildPlan(el, editable) {
 }
 function drawSelection() {
   document.querySelectorAll('#plan .fxt').forEach(d => d.classList.toggle('sel', S.sel.has(d.dataset.id)));
+  const allSel = S.sel.size === S.fixtures.length;
   document.querySelectorAll('#selChips [data-g]').forEach(b => {
-    const g = b.dataset.g; const ids = S.fixtures.filter(f => g === '*' || f.grp === g).map(f => f.id);
-    b.classList.toggle('sel', ids.length === S.sel.size && ids.every(id => S.sel.has(id)));
+    const g = b.dataset.g;
+    b.classList.toggle('sel', g === '*' ? allSel && !(S.selGroups && S.selGroups.size) : !!(S.selGroups && S.selGroups.has(g)));
   });
 }
 function drawColors(out) {
