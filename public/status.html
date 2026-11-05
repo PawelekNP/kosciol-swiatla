@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png">
 <title>Stan systemu — Światła</title>
 <link rel="stylesheet" href="ui.css">
 <style>
@@ -71,6 +72,12 @@
       <div class="muted2" style="font-size:13px;margin-top:2px">Zmiany opublikowane w trakcie wydarzenia wejdą same po jego zakończeniu.</div></div>
   </section>
 
+  <section class="card line" id="autoRow">
+    <button class="toggle" id="autoScr" aria-label="Otwieraj ekran świateł po włączeniu komputera"></button>
+    <div><div style="font-size:16px;font-weight:600">Otwieraj ekran świateł po włączeniu komputera</div>
+      <div class="muted2" style="font-size:13px;margin-top:2px" id="autoInfo">Program świateł zawsze włącza się sam z Windowsem (w tle). Tu wybierasz, czy ma się też pokazać ten ekran do klikania.</div></div>
+  </section>
+
   <div class="bottom">
     <button class="btn danger" id="stop" style="height:60px">⏻ Zatrzymaj program (np. żeby użyć QLC+)</button>
     <a href="panel.html" style="margin-left:auto;font-size:15px">Panel edycji scen</a>
@@ -134,6 +141,27 @@ $('uCheck').onclick = async () => { Live.toast('Sprawdzam…'); await Live.post(
 $('uInstall').onclick = async () => { if (!confirm('Zaktualizować teraz? Światła mogą na chwilę zgasnąć.')) return; Live.toast('Instaluję…'); await Live.post('/api/update', { install: true }); };
 $('lock').onclick = () => Live.post('/api/settings', { lockDuringEvent: !$('lock').classList.contains('on') });
 $('ghSave').onclick = async () => { await Live.post('/api/settings', { githubToken: $('ghToken').value }); $('ghToken').value = ''; await Live.post('/api/update', {}); Live.toast('Zapisano token'); };
+// autostart ekranu (zmienić można tylko na komputerze w kościele)
+const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+async function loadAuto() {
+  try {
+    const r = await (await fetch('/api/autostart')).json();
+    $('autoScr').classList.toggle('on', !!r.screen);
+    if (!r.supported) $('autoInfo').textContent = 'Działa tylko na komputerze z Windowsem w kościele.';
+    else if (!r.installed) $('autoInfo').textContent = 'Program nie jest jeszcze w autostarcie — włącz przełącznik, a dodam go.';
+  } catch {}
+  if (!isLocal) { $('autoScr').disabled = true; $('autoScr').style.opacity = .5; $('autoInfo').textContent = 'Zmienisz to tylko na komputerze w kościele.'; }
+}
+loadAuto();
+$('autoScr').onclick = async () => {
+  const on = !$('autoScr').classList.contains('on');
+  $('autoScr').classList.toggle('on', on);
+  const r = await fetch('/api/autostart', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ screen: on }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { Live.toast(j.error || 'Nie udało się'); $('autoScr').classList.toggle('on', !on); return; }
+  Live.toast(on ? 'Ekran świateł otworzy się sam po włączeniu komputera' : 'Program włączy się sam, ale bez otwierania ekranu');
+  loadAuto();
+};
 $('stop').onclick = async () => {
   if (!confirm('Zatrzymać program świateł? Światła zgasną. Ponownie włączysz go ikonką „Swiatla kosciol” na pulpicie.')) return;
   await Live.post('/api/shutdown');

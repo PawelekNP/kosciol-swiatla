@@ -26,6 +26,16 @@ function saveConfig(cfg) {
 }
 
 const config = loadConfig();
+const Shortcuts = require('./shortcuts.js');
+// po aktualizacji: odśwież skróty (nowa ikonka), zachowując wybór "otwieraj ekran"
+if (Shortcuts.isWin && config.iconsVersion !== 1) {
+  setTimeout(async () => {
+    const st = await Shortcuts.getAutostart();
+    const screen = config.autostartScreen !== undefined ? config.autostartScreen : st.screen;
+    const r = await Shortcuts.setAutostart(screen);
+    if (r.ok) { config.iconsVersion = 1; config.autostartScreen = screen; saveConfig(config); }
+  }, 5000);
+}
 const dmx = new DmxOutput();
 const player = new Player(dmx);
 if (config.bpm) player.setBpm(config.bpm);
@@ -300,6 +310,18 @@ const server = http.createServer(async (req, res) => {
       if (ok) setTimeout(() => process.exit(42), 500);
       return;
     }
+    // autostart z Windowsem (tylko z tego komputera)
+    if (url.pathname === '/api/autostart') {
+      if (req.method === 'POST') {
+        const ip = req.socket.remoteAddress || '';
+        if (!/127\.0\.0\.1|::1/.test(ip)) return sendJson(res, 403, { error: 'Zmień to na komputerze w kościele' });
+        const { screen } = await readBody(req);
+        config.autostartScreen = !!screen; saveConfig(config);
+        const r = await Shortcuts.setAutostart(!!screen);
+        if (!r.ok) return sendJson(res, 500, { error: 'Nie udało się zmienić autostartu: ' + r.out });
+      }
+      return sendJson(res, 200, await Shortcuts.getAutostart());
+    }
     if (url.pathname === '/api/shutdown' && req.method === 'POST') {
       const ip = req.socket.remoteAddress || '';
       if (!/127\.0\.0\.1|::1/.test(ip)) return sendJson(res, 403, { error: 'Tylko z tego komputera' });
@@ -350,7 +372,8 @@ const server = http.createServer(async (req, res) => {
     if (!full.startsWith(path.join(__dirname, 'public'))) { res.writeHead(403); return res.end(); }
     fs.readFile(full, (err, data) => {
       if (err) { res.writeHead(404); return res.end('Nie znaleziono'); }
-      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+      const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+        '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
       res.writeHead(200, { 'Content-Type': types[path.extname(full)] || 'application/octet-stream' });
       res.end(data);
     });

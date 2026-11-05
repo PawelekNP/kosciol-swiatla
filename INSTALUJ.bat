@@ -33,10 +33,10 @@ echo  [4/5] Autostart z Windowsem i ikonka na pulpicie...
 powershell -NoProfile -Command ^
   "$sh = New-Object -ComObject WScript.Shell;" ^
   "$s = $sh.CreateShortcut([Environment]::GetFolderPath('Startup') + '\Swiatla kosciol.lnk');" ^
-  "$s.TargetPath = 'wscript.exe'; $s.Arguments = '\"%APPDIR%\start-ukryty.vbs\"'; $s.WorkingDirectory = '%APPDIR%'; $s.Save();" ^
+  "$s.TargetPath = 'wscript.exe'; $s.Arguments = '\"%APPDIR%\start-ukryty.vbs\"'; $s.WorkingDirectory = '%APPDIR%'; $s.IconLocation = '%APPDIR%\public\favicon.ico'; $s.Save();" ^
   "$d = $sh.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\Swiatla kosciol.lnk');" ^
   "$d.TargetPath = 'wscript.exe'; $d.Arguments = '\"%APPDIR%\start-ukryty.vbs\" panel'; $d.WorkingDirectory = '%APPDIR%';" ^
-  "$d.IconLocation = 'C:\Windows\System32\shell32.dll,43'; $d.Save()"
+  "$d.IconLocation = '%APPDIR%\public\favicon.ico'; $d.Save()"
 
 echo  [5/5] Uruchamiam...
 wscript "%APPDIR%\start-ukryty.vbs" panel
