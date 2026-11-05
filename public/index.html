@@ -57,6 +57,12 @@
   footer .lbl { font-size: 14px; color: var(--dim); margin-right: 4px; white-space: nowrap; }
   footer .btn { white-space: nowrap; }
   .pending { background: var(--warn-bg); color: var(--warn); padding: 10px 14px; border-radius: 12px; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .basics { display: flex; flex-direction: column; gap: 8px; flex: none; }
+  .basics h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--dim); }
+  .mini { display: flex; flex-wrap: wrap; gap: 10px; }
+  .mini button { height: 56px; min-width: 150px; padding: 0 14px 0 10px; border-radius: 12px; background: var(--card); border: 1px solid #262b34; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+  .mini button.on { background: var(--ok-bg); border: 2px solid var(--ok); padding: 0 13px 0 9px; }
+  .mini button i { width: 10px; height: 34px; border-radius: 4px; flex: none; }
   .empty { color: var(--dim); font-size: 16px; padding: 30px 0; }
 
   /* Niski ekran (np. okno nie na cały ekran) — wszystko trochę mniejsze, nic na siebie nie wchodzi */
@@ -86,6 +92,7 @@
     .scene.on { padding: 10px 12px; }
     .scene .name { font-size: 16px; } .scene .num, .scene .badge, .scene .fx, .scene .common { display: none; }
     .scene .lamps { height: 14px; gap: 3px; }
+    .mini button { min-width: 0; flex: 1 1 40%; height: 48px; font-size: 14px; }
     aside { width: auto; }
     .master { flex-direction: row; padding: 12px 14px; }
     .master h2 { display: none; } .master .val { font-size: 20px; width: 56px; order: 3; }
@@ -120,6 +127,7 @@
     </div>
     <div id="pending" class="pending hidden"></div>
     <div class="grid" id="grid"></div>
+    <div class="basics hidden" id="basics"><h3>Podstawowe — zawsze dostępne</h3><div class="mini" id="mini"></div></div>
   </main>
   <aside>
     <section class="card master">
@@ -186,17 +194,33 @@ function renderScenes() {
     g.innerHTML = '<div class="empty">Brak scen. ' + (S.cloud.configured ? 'Dodaj je w panelu edycji i kliknij „Opublikuj”.' : 'Zaloguj komputer do chmury w <a href="status.html">Stanie systemu</a>.') + '</div>';
     return;
   }
+  // W trakcie wydarzenia: jego sceny duże, sceny wspólne małe na dole ("Podstawowe").
+  // Bez wydarzenia: sceny wspólne duże.
+  const evScenes = S.scenes.filter(sc => !sc.common);
+  const big = evScenes.length ? evScenes : S.scenes;
+  const small = evScenes.length ? S.scenes.filter(sc => sc.common) : [];
   g.innerHTML = '';
-  S.scenes.forEach(sc => {
+  big.forEach(sc => {
     const on = sc.id === S.player.activeSceneId;
     const b = document.createElement('button');
     b.className = 'scene' + (on ? ' on' : '');
     b.innerHTML = `<div class="top"><span class="num">${sc.slot}</span><span class="name">${esc(sc.name)}</span>
         ${on ? '<span class="badge">ŚWIECI</span>' : (sc.fx ? '<span class="fx">〰 efekt</span>' : '')}</div>
-      <div class="lamps">${sc.colors.map(c => `<span style="background:rgb(${Math.max(c[0], 32)},${Math.max(c[1], 36)},${Math.max(c[2], 44)})"></span>`).join('')}</div>
-      ${sc.common ? '<span class="common">wspólna — w każdym wydarzeniu</span>' : ''}`;
+      <div class="lamps">${sc.colors.map(c => `<span style="background:rgb(${Math.max(c[0], 32)},${Math.max(c[1], 36)},${Math.max(c[2], 44)})"></span>`).join('')}</div>`;
     b.onclick = () => Live.post('/api/scene', { id: sc.id });
     g.appendChild(b);
+  });
+  $('basics').classList.toggle('hidden', !small.length);
+  const m = $('mini'); m.innerHTML = '';
+  small.forEach(sc => {
+    const on = sc.id === S.player.activeSceneId;
+    const b = document.createElement('button');
+    if (on) b.className = 'on';
+    const lit = sc.colors.filter(c => c[0] + c[1] + c[2] > 30);
+    const bar = lit.length ? `linear-gradient(${lit.slice(0, 6).map(c => `rgb(${c.join(',')})`).join(',')}${lit.length === 1 ? `,rgb(${lit[0].join(',')})` : ''})` : '#2a2f38';
+    b.innerHTML = `<i style="background:${bar}"></i><span>${esc(sc.name)}</span>`;
+    b.onclick = () => Live.post('/api/scene', { id: sc.id });
+    m.appendChild(b);
   });
 }
 
