@@ -10,7 +10,8 @@
   body { min-height: 100vh; }
   header { height: 72px; padding: 0 24px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); flex-wrap: nowrap; white-space: nowrap; }
   header nav { min-width: 0; overflow-x: auto; }
-  @media (max-width: 1560px) { .who { display: none; } }
+  @media (max-width: 1800px) { .who { display: none; } }
+  @media (max-width: 1700px) { #pubStatus { max-width: 130px; overflow: hidden; text-overflow: ellipsis; } }
   @media (max-width: 1500px) { header .logo { display: none; } }
   @media (max-width: 1250px) { #pubStatus { display: none; } }
   header .logo { font-size: 20px; font-weight: 700; }
@@ -78,6 +79,24 @@
   .agentbox { position: absolute; right: 0; top: calc(100% + 8px); width: 340px; z-index: 50; background: var(--card, #171a20); border: 1px solid var(--line2); border-radius: 14px; padding: 16px; box-shadow: 0 12px 40px #0008; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
   .agentbox .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; }
   .agentbox .kv span:nth-child(odd) { color: var(--dim); }
+  .viewtog { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; background: #0f1216e6; }
+  .viewtog button { padding: 8px 14px; border: none; background: none; color: var(--dim); font-size: 14px; }
+  .viewtog button.sel { background: var(--hover); color: var(--text); font-weight: 600; }
+  .planwrap { position: relative; flex: 1 1 auto; display: flex; min-height: 440px; max-height: max(440px, calc(100vh - 260px)); }
+  .planwrap > .plan { flex: 1; }
+  .s3 { position: relative; flex: 1; min-height: 440px; border-radius: 18px; border: 1px solid var(--line); overflow: hidden; background: #0b0d11; }
+  .s3 .hint3 { position: absolute; left: 14px; bottom: 10px; font-size: 12px; color: #8a919c; pointer-events: none; text-shadow: 0 1px 2px #000; }
+  .addgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .addgrid button { padding: 10px 8px; font-size: 13px; }
+  .objlist { display: flex; flex-direction: column; gap: 3px; }
+  .objlist button { text-align: left; padding: 7px 10px; border-radius: 8px; border: 1px solid transparent; background: none; color: var(--text); font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .objlist button.sel { border-color: var(--ok); background: #142019; }
+  .objlist button:hover { background: var(--hover); }
+  .prow { display: flex; align-items: center; gap: 10px; }
+  .prow label { width: 104px; font-size: 13px; color: var(--dim); flex: none; }
+  .prow input[type=number] { width: 70px; padding: 0 8px; }
+  .prow input[type=range] { min-width: 0; }
+  .prow input[type=range] { flex: 1; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .grid2 .btn { height: 48px; font-size: 14px; }
   .ctrl { display: grid; grid-template-columns: 100px 1fr 44px; gap: 8px; align-items: center; font-size: 13px; }
@@ -139,6 +158,7 @@
       <button data-tab="events">Wydarzenia</button>
       <button data-tab="fixtures">Lampy</button>
       <button data-tab="types">Typy lamp</button>
+      <button data-tab="stage">Scena 3D</button>
     </nav>
     <span id="pubStatus"></span>
     <div style="position:relative"><button class="small" id="agentBtn" title="Komputer w tym miejscu (zdalnie)">⚪ Komputer</button><div id="agentBox" class="agentbox hidden"></div></div>
@@ -181,10 +201,38 @@
       <div class="hint">Adres musi się zgadzać z adresem ustawionym na lampie. Lampy z tym samym adresem świecą tak samo.</div>
       <table><thead><tr><th>Nazwa</th><th>Typ</th><th>Adres</th><th>Kanały</th><th>Grupa</th><th></th></tr></thead><tbody id="fixtureRows"></tbody></table>
       <div class="err" id="fixtureErr"></div>
-      <h2 style="margin:12px 0 0">Plan sali</h2>
+      <h2 style="margin:12px 0 0;display:flex;align-items:center;gap:12px">Plan sali <button class="btn" id="go3d" style="height:38px;font-size:14px">Ustaw w 3D (ekran, krata, wysokości) →</button></h2>
       <div class="hint">Przeciągnij lampy tak, jak wiszą w kościele. Ten plan widać w edytorze scen.</div>
       <div class="plan" id="layoutPlan" style="min-height:420px"></div>
     </div>
+  </section>
+
+  <!-- SCENA 3D -->
+  <section id="tab-stage" class="view hidden">
+    <aside class="side" style="overflow-y:auto">
+      <div class="l">Dodaj do sali</div>
+      <div class="addgrid">
+        <button class="btn" data-add="screen">🖥 Ekran LED</button>
+        <button class="btn" data-add="truss">▬ Krata</button>
+        <button class="btn" data-add="totem">▮ Totem</button>
+        <button class="btn" data-add="stage">▭ Podest</button>
+        <button class="btn" data-add="wall">▯ Ściana</button>
+        <button class="btn" id="quickStart" title="Typowy układ: podest, ekran, krata, 2 totemy">✨ Szybki start</button>
+      </div>
+      <div class="l" style="margin-top:8px">Elementy</div>
+      <div class="objlist" id="itemList"></div>
+      <div class="l" style="margin-top:8px">Lampy</div>
+      <div class="objlist" id="lampList"></div>
+      <div class="l" style="margin-top:8px">Wymiary sali (m)</div>
+      <div style="display:flex;gap:6px;align-items:center;font-size:13px" class="muted">
+        szer. <input class="in" type="number" id="roomW" min="4" max="80" step="0.5" style="width:62px">
+        głęb. <input class="in" type="number" id="roomD" min="4" max="80" step="0.5" style="width:62px">
+        wys. <input class="in" type="number" id="roomH" min="2" max="30" step="0.5" style="width:56px">
+      </div>
+      <p class="hint" style="margin:auto 0 0;line-height:1.5">Przeciągnij element albo lampę palcem / myszką. Obracasz widok, przeciągając puste miejsce; kółkiem albo dwoma palcami przybliżasz.</p>
+    </aside>
+    <div class="center"><div class="s3" id="stage3dBox"><span class="hint3">Przeciągnij — przesuwasz · puste miejsce — obrót widoku</span></div></div>
+    <aside class="insp" id="stageInsp"></aside>
   </section>
 
   <!-- TYPY -->
@@ -207,7 +255,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -349,6 +397,7 @@ async function switchSite(id) {
   S.siteId = id; localStorage.setItem('siteId', id);
   S.sceneId = null; S.eventId = null; S.typeId = S.typeId; S.sel = new Set(); S.dirtyScene = false; S.changedSincePub = false; S.blockSel = null; S.eventFilter = '';
   renderSites(); await loadAll(); loadAgent();
+  stageSel = null; if (VS) refreshStage(false);
   toast('Miejsce: ' + (S.sites.find(x => x.id === id) || {}).name);
 }
 $('siteSel').onchange = async (e) => {
@@ -389,13 +438,16 @@ function renderPubStatus() {
 }
 
 // ---------- zakładki ----------
-const TABS = ['scenes','events','fixtures','types'];
+const TABS = ['scenes','events','fixtures','types','stage'];
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   if (S.dirtyScene && !confirm('Scena ma niezapisane zmiany. Przejść mimo to?')) return;
   if (S.live) setLive(false);
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('active', x === b));
   TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
   if (b.dataset.tab === 'fixtures') renderLayout();
+  if (b.dataset.tab === 'stage') openStage(); else closeStage();
+  if (b.dataset.tab !== 'scenes' && V3) { V3.destroy(); V3 = null; }
+  if (b.dataset.tab === 'scenes' && S.view === '3d' && draft) renderSceneEditor();
 });
 
 // ---------- publikacja ----------
@@ -548,6 +600,7 @@ function applyEntry(f) {
 
 function renderSceneEditor() {
   const box = $('sceneCenter');
+  if (V3) { V3.destroy(); V3 = null; }
   const sc = S.scenes.find(s => s.id === S.sceneId);
   if (!sc) { box.innerHTML = '<div class="hint">Wybierz scenę z listy albo dodaj nową.</div>'; $('insp').innerHTML = ''; return; }
   draft = JSON.parse(JSON.stringify(sc)); draft.data = draft.data || {};
@@ -569,7 +622,11 @@ function renderSceneEditor() {
       ${groups.map(g => `<button class="chip" data-g="${esc(g)}">${esc(g)}</button>`).join('')}
       <span class="hint" style="margin-left:auto">Grupy możesz łączyć (dotknij kilka) · dotknięcie lampy = tylko ta lampa</span>
     </div>
-    <div class="plan" id="plan"></div>
+    <div class="planwrap">
+      <div class="viewtog"><button data-view="2d" class="${S.view !== '3d' ? 'sel' : ''}">Plan</button><button data-view="3d" class="${S.view === '3d' ? 'sel' : ''}">3D</button></div>
+      <div class="plan ${S.view === '3d' ? 'hidden' : ''}" id="plan"></div>
+      <div class="s3 ${S.view === '3d' ? '' : 'hidden'}" id="plan3d"><span class="hint3">Kliknij lampę, żeby ją zaznaczyć · przeciągnij puste miejsce — obrót</span></div>
+    </div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       ${S.local && (!S.localSite || S.localSite === S.siteId) ? `<button class="toggle ${S.live ? 'on' : ''}" id="liveT" aria-label="Pokazuj na żywo"></button><span class="muted" style="font-size:14px">Pokazuj na żywo w kościele, gdy edytuję <span class="muted2">(nie działa w trakcie nabożeństwa)</span></span>`
         : `<span class="hint">Podgląd na żywo na lampach działa, gdy otworzysz panel na komputerze w kościele.</span>`}
@@ -605,7 +662,37 @@ function renderSceneEditor() {
     renderSceneList(); renderSceneEditor();
   };
   buildPlan($('plan'), false);
+  box.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; localStorage.setItem('planView', S.view); renderSceneEditor(); });
+  if (S.view === '3d') mount3D();
   drawSelection(); drawColors(); renderInspector(); startAnim();
+}
+
+// ---------- 3D: wspólne ----------
+let V3 = null, M3 = null, VS = null;
+S.view = localStorage.getItem('planView') || '2d';
+async function load3D() { if (!M3) M3 = await import('./stage3d.js'); return M3; }
+function stageData() {
+  const site = (S.sites || []).find(x => x.id === S.siteId);
+  if (!S.stage || S.stageSite !== S.siteId) {
+    let st = site && site.stage;
+    if (!st) { try { st = JSON.parse(localStorage.getItem('stage_' + (S.siteId || 'x'))); } catch {} }
+    S.stage = JSON.parse(JSON.stringify(st || { room: { w: 15, d: 20, h: 6 }, items: [] }));
+    S.stage.items = S.stage.items || []; S.stageSite = S.siteId;
+  }
+  return S.stage;
+}
+function world3D() { const st = stageData(); return { room: st.room, items: st.items, fixtures: S.fixtures, types: S.types }; }
+async function mount3D() {
+  const el = $('plan3d'); if (!el) return;
+  const M = await load3D(); if ($('plan3d') !== el) return;
+  if (V3) V3.destroy();
+  V3 = new M.Stage3D(el, { mode: 'view', onSelect: (pick, add) => {
+    if (!pick || pick.type !== 'lamp') return;
+    const id = pick.id;
+    if (add) { if (S.sel.has(id) && S.sel.size > 1) S.sel.delete(id); else S.sel.add(id); } else S.sel = new Set([id]);
+    S.selGroups = new Set(); S.segSel = null; drawSelection(); renderInspector();
+  } });
+  V3.setWorld(world3D()); V3.setSelection([...S.sel]); drawColors();
 }
 
 function setDirty() {
@@ -661,6 +748,7 @@ function buildPlan(el, editable) {
 }
 function drawSelection() {
   document.querySelectorAll('#plan .fxt').forEach(d => d.classList.toggle('sel', S.sel.has(d.dataset.id)));
+  if (V3) V3.setSelection([...S.sel]);
   const allSel = S.sel.size === S.fixtures.length;
   document.querySelectorAll('#selChips [data-g]').forEach(b => {
     const g = b.dataset.g;
@@ -670,6 +758,7 @@ function drawSelection() {
 function drawColors(out) {
   const snap = { types: S.types, fixtures: S.fixtures };
   out = out || Render.sceneToChannels(snap, draft);
+  if (V3) V3.update(out);
   document.querySelectorAll('#plan .fxt').forEach(d => {
     const f = S.fixtures.find(x => x.id === d.dataset.id); if (!f) return;
     const t = typeById(f.type_id); const a = analyze(t);
@@ -1471,6 +1560,178 @@ $('qxfFile').onchange = async (e) => {
 const _renderFixtures = renderFixtures;
 renderFixtures = function () { _renderFixtures(); if (!$('tab-fixtures').classList.contains('hidden')) renderLayout(); };
 window.addEventListener('beforeunload', e => { if (S.dirtyScene) { e.preventDefault(); e.returnValue = ''; } });
+
+// =====================================================================
+//  SCENA 3D — kreator sali (ekran LED, krata, podest, totem, ściana) i ustawianie lamp
+// =====================================================================
+let stageSel = null;   // { type: 'item'|'lamp', id }
+let stageSaveT = null;
+function saveStageSoon() {
+  clearTimeout(stageSaveT);
+  stageSaveT = setTimeout(async () => {
+    try { localStorage.setItem('stage_' + (S.siteId || 'x'), JSON.stringify(S.stage)); } catch {}
+    if (!S.siteId) return;
+    const { error } = await sb.from('sites').update({ stage: S.stage }).eq('id', S.siteId);
+    if (error) toast(/stage|schema cache|column/i.test(error.message) ? 'Uruchom w Supabase SQL 007 (scena 3D) — na razie zapisane tylko w tej przeglądarce' : 'Błąd zapisu sceny 3D: ' + error.message);
+    else { const site = (S.sites || []).find(x => x.id === S.siteId); if (site) site.stage = JSON.parse(JSON.stringify(S.stage)); }
+  }, 600);
+}
+const lampSaveT = {};
+function saveLampSoon(f) {
+  clearTimeout(lampSaveT[f.id]);
+  lampSaveT[f.id] = setTimeout(async () => {
+    const { error } = await sb.from('fixtures').update({ opts: f.opts || {}, pos_x: f.pos_x, pos_y: f.pos_y }).eq('id', f.id);
+    if (error) toast('Błąd zapisu lampy: ' + error.message + ' (czy uruchomiłeś SQL 004?)'); else markChanged();
+  }, 500);
+}
+function setLampP3(f, patch) {
+  const st = stageData();
+  const p = Object.assign(M3 ? M3.lampPos(f, st.room) : {}, patch);
+  f.opts = f.opts || {}; f.opts.p3 = { x: +p.x.toFixed(2), z: +p.z.toFixed(2), y: +p.y.toFixed(2), ry: Math.round(p.ry), rx: Math.round(p.rx) };
+  // plan 2D idzie za 3D
+  f.pos_x = Math.max(0, Math.min(1, p.x / st.room.w + 0.5)); f.pos_y = Math.max(0, Math.min(1, p.z / st.room.d));
+  saveLampSoon(f);
+}
+function stageView() { return VS; }
+async function openStage() {
+  const M = await load3D();
+  const box = $('stage3dBox');
+  if (!VS) {
+    VS = new M.Stage3D(box, { mode: 'edit',
+      onSelect: (pick) => { stageSel = pick; renderStageSide(); },
+      onMove: (pick, pos) => {
+        if (pick.type === 'item') { const it = S.stage.items.find(x => x.id === pick.id); if (it) { it.x = pos.x; it.z = pos.z; saveStageSoon(); } }
+        else { const f = S.fixtures.find(x => x.id === pick.id); if (f) setLampP3(f, { x: pos.x, z: pos.z }); }
+        stageSel = pick; refreshStage(true);
+      } });
+  }
+  refreshStage(false);
+}
+function closeStage() { if (VS) { VS.destroy(); VS = null; } }
+function stageOut() {
+  // pokaż lampy zapalone: bieżąca scena z edytora albo wszystko na biało
+  const snap = { types: S.types, fixtures: S.fixtures };
+  if (draft) return Render.sceneToChannels(snap, draft);
+  const out = new Array(512).fill(0);
+  S.fixtures.forEach(f => { const t = typeById(f.type_id); t.channels.forEach((c, i) => { const v = ['dimmer', 'red', 'green', 'blue', 'white'].includes(c.kind) ? 150 : (c.kind === 'pan' || c.kind === 'tilt') ? 128 : (c.def || 0); out[f.address - 1 + i] = v; }); });
+  return out;
+}
+function refreshStage(keepCamera) {
+  if (!VS) return;
+  VS.setWorld(world3D(), keepCamera);
+  VS.setSelection(stageSel ? [stageSel.id] : []);
+  VS.update(stageOut());
+  renderStageSide();
+}
+const KIND_ICON = { screen: '🖥', truss: '▬', totem: '▮', stage: '▭', wall: '▯' };
+function renderStageSide() {
+  const st = stageData();
+  $('roomW').value = st.room.w; $('roomD').value = st.room.d; $('roomH').value = st.room.h;
+  $('itemList').innerHTML = st.items.length ? st.items.map(it => `<button data-it="${it.id}" class="${stageSel && stageSel.id === it.id ? 'sel' : ''}">${KIND_ICON[it.kind] || '•'} ${esc(it.name || M3.ITEM_KINDS[it.kind].name)}</button>`).join('')
+    : '<div class="hint">Pusto — dodaj ekran, kratę albo kliknij „Szybki start”.</div>';
+  $('lampList').innerHTML = S.fixtures.map(f => `<button data-lp="${f.id}" class="${stageSel && stageSel.id === f.id ? 'sel' : ''}">💡 ${esc(f.name)} <span class="muted2" style="margin-left:auto;font-size:11px">${esc(f.grp || '')}</span></button>`).join('');
+  $('itemList').querySelectorAll('[data-it]').forEach(b => b.onclick = () => { stageSel = { type: 'item', id: b.dataset.it }; VS.setSelection([stageSel.id]); renderStageSide(); });
+  $('lampList').querySelectorAll('[data-lp]').forEach(b => b.onclick = () => { stageSel = { type: 'lamp', id: b.dataset.lp }; VS.setSelection([stageSel.id]); renderStageSide(); });
+  renderStageInsp();
+}
+function numRow(label, key, val, min, max, step, unit) {
+  val = Math.round(Number(val) * 100) / 100;
+  return `<div class="prow"><label>${label}</label><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${val}"><input class="in" type="number" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${val}"><span class="muted2" style="width:16px">${unit || ''}</span></div>`;
+}
+function renderStageInsp() {
+  const box = $('stageInsp'); const st = stageData();
+  if (!stageSel) { box.innerHTML = `<section><h2>Scena 3D</h2><div class="hint" style="line-height:1.6">Kliknij element albo lampę w widoku lub na liście po lewej, żeby ustawić wysokość, rozmiar i obrót.<br><br>Lampy pokazują kolory <b>sceny otwartej w edytorze scen</b> — możesz tu sprawdzić, jak wygląda np. „Uwielbienie”.</div></section>
+    <button class="btn" id="camReset">↺ Ustaw widok od nowa</button>`;
+    $('camReset').onclick = () => VS && VS.resetCamera(); return; }
+  if (stageSel.type === 'item') {
+    const it = st.items.find(x => x.id === stageSel.id); if (!it) { stageSel = null; return renderStageInsp(); }
+    const K = M3.ITEM_KINDS[it.kind];
+    const sizeRows = {
+      screen: numRow('Szerokość', 'w', it.w, 0.5, 20, 0.1, 'm') + numRow('Wysokość', 'h', it.h, 0.3, 10, 0.05, 'm') + numRow('Od podłogi', 'y', it.y, 0, 10, 0.05, 'm'),
+      truss: numRow('Długość', 'w', it.w, 1, 30, 0.5, 'm') + numRow('Wysokość zawieszenia', 'y', it.y, 0.5, st.room.h, 0.1, 'm'),
+      totem: numRow('Wysokość', 'h', it.h, 0.5, 8, 0.1, 'm'),
+      stage: numRow('Szerokość', 'w', it.w, 1, 30, 0.5, 'm') + numRow('Głębokość', 'd', it.d, 1, 20, 0.5, 'm') + numRow('Wysokość', 'h', it.h, 0.1, 2, 0.05, 'm'),
+      wall: numRow('Szerokość', 'w', it.w, 0.5, 30, 0.5, 'm') + numRow('Wysokość', 'h', it.h, 0.5, 15, 0.1, 'm'),
+    }[it.kind];
+    const groups = [...new Set(S.fixtures.map(f => f.grp).filter(Boolean))];
+    box.innerHTML = `<section><h2>${KIND_ICON[it.kind]} ${esc(K.name)}</h2>
+      <div class="prow"><label>Nazwa</label><input class="in" id="itName" value="${esc(it.name || '')}" placeholder="${esc(K.name)}" style="flex:1"></div></section>
+      <section style="display:flex;flex-direction:column;gap:10px"><h2>Rozmiar i położenie</h2>${sizeRows}
+      ${numRow('W poprzek (x)', 'x', it.x, -st.room.w / 2, st.room.w / 2, 0.05, 'm')}${numRow('Od ściany (z)', 'z', it.z, 0, st.room.d, 0.05, 'm')}
+      <div class="prow"><label>Obrót</label><div class="seg3 four" style="flex:1">${[0, 90, 180, 270].map(a => `<button data-rot="${a}" class="${((it.ry || 0) % 360) === a ? 'sel' : ''}">${a}°</button>`).join('')}</div></div></section>
+      ${it.kind === 'truss' || it.kind === 'totem' ? `<section style="display:flex;flex-direction:column;gap:8px"><h2>Lampy na ${it.kind === 'truss' ? 'kracie' : 'totemie'}</h2>
+        <div class="hint">Rozmieść równo lampy z wybranej grupy ${it.kind === 'truss' ? 'pod tą kratą' : 'na tym totemie (jedna nad drugą)'}.</div>
+        <div style="display:flex;gap:8px"><select class="in" id="hangGrp" style="flex:1">${groups.map(g => `<option>${esc(g)}</option>`).join('')}${stageSel && S.fixtures.length ? '' : ''}</select><button class="btn" id="hangBtn">Rozmieść</button></div></section>` : ''}
+      <div style="display:flex;gap:8px"><button class="btn" id="itDup">Duplikuj</button><button class="btn danger" id="itDel">Usuń</button></div>`;
+    const apply = (k, v) => { it[k] = v; box.querySelectorAll(`[data-k="${k}"]`).forEach(x => { if (x !== document.activeElement) x.value = v; }); VS.setWorld(world3D(), true); VS.setSelection([it.id]); VS.update(stageOut()); saveStageSoon(); };
+    box.querySelectorAll('[data-k]').forEach(inp => inp.oninput = () => { const v = Number(inp.value); if (!isNaN(v)) apply(inp.dataset.k, v); });
+    box.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => { it.ry = Number(b.dataset.rot); saveStageSoon(); refreshStage(true); });
+    $('itName').oninput = () => { it.name = $('itName').value; saveStageSoon(); $('itemList').querySelector(`[data-it="${it.id}"]`).lastChild.textContent = ' ' + (it.name || K.name); };
+    $('itDel').onclick = () => { st.items = st.items.filter(x => x !== it); stageSel = null; saveStageSoon(); refreshStage(true); };
+    $('itDup').onclick = () => { const c = Object.assign({}, it, { id: 'i' + Date.now().toString(36), x: it.x + (it.kind === 'totem' ? 1 : 0), z: it.z + (it.kind === 'totem' ? 0 : 1) }); st.items.push(c); stageSel = { type: 'item', id: c.id }; saveStageSoon(); refreshStage(true); };
+    if ($('hangBtn')) $('hangBtn').onclick = () => {
+      const g = $('hangGrp').value; const list = S.fixtures.filter(f => f.grp === g).sort((a, b) => (a.pos_x || 0) - (b.pos_x || 0));
+      if (!list.length) return;
+      const a = (it.ry || 0) * Math.PI / 180;
+      list.forEach((f, i) => {
+        if (it.kind === 'truss') {
+          const off = -it.w / 2 + (i + 0.5) * it.w / list.length;
+          setLampP3(f, { x: it.x + Math.cos(a) * off, z: it.z - Math.sin(a) * off, y: it.y - 0.35, ry: it.ry || 0, rx: 35 });
+        } else {
+          setLampP3(f, { x: it.x, z: it.z + 0.25, y: Math.max(0.4, (it.y || 0) + it.h - 0.3 - i * 0.55), ry: it.ry || 0, rx: 10 });
+        }
+      });
+      toast(`Rozmieszczono ${list.length} lamp`); refreshStage(true);
+    };
+  } else {
+    const f = S.fixtures.find(x => x.id === stageSel.id); if (!f) { stageSel = null; return renderStageInsp(); }
+    const p = M3.lampPos(f, st.room); const head = Render.isHead(typeById(f.type_id));
+    const trusses = st.items.filter(x => x.kind === 'truss' || x.kind === 'totem');
+    box.innerHTML = `<section><h2>💡 ${esc(f.name)}</h2><div class="hint">${esc(typeById(f.type_id).name)} · adres ${f.address}${f.grp ? ' · ' + esc(f.grp) : ''}</div></section>
+      <section style="display:flex;flex-direction:column;gap:10px"><h2>Położenie</h2>
+      ${numRow('Wysokość', 'y', p.y, 0, st.room.h, 0.05, 'm')}${numRow('W poprzek (x)', 'x', +p.x.toFixed(2), -st.room.w / 2, st.room.w / 2, 0.05, 'm')}${numRow('Od ściany (z)', 'z', +p.z.toFixed(2), 0, st.room.d, 0.05, 'm')}
+      ${numRow('Obrót', 'ry', p.ry, -180, 180, 5, '°')}${numRow(head ? 'Pochylenie bazy' : 'Pochylenie w dół', 'rx', p.rx, -30, 90, 5, '°')}
+      <div class="hint">Obrót 0° = świeci w stronę ludzi, 180° = na scenę.</div></section>
+      ${trusses.length ? `<section style="display:flex;flex-direction:column;gap:8px"><h2>Przypnij</h2><div style="display:flex;gap:8px"><select class="in" id="pinTo" style="flex:1">${trusses.map(t => `<option value="${t.id}">${KIND_ICON[t.kind]} ${esc(t.name || M3.ITEM_KINDS[t.kind].name)}</option>`).join('')}</select><button class="btn" id="pinBtn">Przypnij</button></div></section>` : ''}`;
+    box.querySelectorAll('[data-k]').forEach(inp => inp.oninput = () => {
+      const v = Number(inp.value); if (isNaN(v)) return;
+      setLampP3(f, { [inp.dataset.k]: v });
+      box.querySelectorAll(`[data-k="${inp.dataset.k}"]`).forEach(x => { if (x !== inp) x.value = v; });
+      VS.setWorld(world3D(), true); VS.setSelection([f.id]); VS.update(stageOut());
+    });
+    if ($('pinBtn')) $('pinBtn').onclick = () => {
+      const t = st.items.find(x => x.id === $('pinTo').value); if (!t) return;
+      if (t.kind === 'truss') setLampP3(f, { y: t.y - 0.35, z: t.z, x: Math.max(t.x - t.w / 2, Math.min(t.x + t.w / 2, p.x)) });
+      else setLampP3(f, { x: t.x, z: t.z + 0.25, y: Math.max(0.4, (t.y || 0) + t.h - 0.3) });
+      refreshStage(true);
+    };
+  }
+}
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+  const M = await load3D(); const st = stageData(); const k = b.dataset.add; const D = M.ITEM_KINDS[k].def;
+  const it = Object.assign({ id: 'i' + Date.now().toString(36), kind: k, x: 0, z: k === 'screen' || k === 'wall' ? 0.15 : k === 'stage' ? 2.5 : 4, ry: 0 }, D);
+  if (k === 'truss') it.y = Math.max(1, st.room.h - 1);
+  st.items.push(it); stageSel = { type: 'item', id: it.id }; saveStageSoon(); refreshStage(true);
+});
+$('go3d').onclick = () => document.querySelector('nav button[data-tab=stage]').click();
+$('quickStart').onclick = async () => {
+  const M = await load3D(); const st = stageData();
+  if (st.items.length && !confirm('Szybki start doda typowy układ (podest, ekran LED, kratę i 2 totemy). Dodać?')) return;
+  const W = st.room.w, H = st.room.h; const sw = Math.min(10, W * 0.65); const id = () => 'i' + Math.random().toString(36).slice(2, 9);
+  st.items.push(
+    { id: id(), kind: 'stage', name: 'Scena', x: 0, z: 2.2, y: 0, w: sw, d: 4.4, h: 0.6, ry: 0 },
+    { id: id(), kind: 'screen', name: 'Ekran LED', x: 0, z: 0.15, y: 1.6, w: Math.min(6, sw * 0.6), h: Math.min(3.4, H * 0.55), d: 0.12, ry: 0 },
+    { id: id(), kind: 'truss', name: 'Krata przednia', x: 0, z: 5.2, y: Math.max(2.5, H - 1), w: sw + 2, h: 0.3, d: 0.3, ry: 0 },
+    { id: id(), kind: 'totem', name: 'Totem lewy', x: -(Math.min(6, sw * 0.6) / 2 + 1), z: 1.2, y: 0.6, w: 0.3, h: 2.5, d: 0.3, ry: 0 },
+    { id: id(), kind: 'totem', name: 'Totem prawy', x: Math.min(6, sw * 0.6) / 2 + 1, z: 1.2, y: 0.6, w: 0.3, h: 2.5, d: 0.3, ry: 0 },
+  );
+  saveStageSoon(); stageSel = null; refreshStage(false);
+  toast('Dodano typowy układ — przesuń elementy tak, jak jest u Ciebie');
+};
+['roomW', 'roomD', 'roomH'].forEach(k => $(k).onchange = () => {
+  const st = stageData(); const v = Number($(k).value); if (!(v > 1)) return;
+  st.room[{ roomW: 'w', roomD: 'd', roomH: 'h' }[k]] = v; saveStageSoon(); refreshStage(false);
+});
 </script>
 </body>
 </html>
