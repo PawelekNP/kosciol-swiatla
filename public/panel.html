@@ -127,6 +127,12 @@
   .blk b { font-size: 13px; }
   .blk.other { opacity: .35; cursor: default; }
   .blk.sel { outline: 2px solid #fff; }
+  .blk.once { border-style: dashed !important; border-width: 2px !important; background-image: repeating-linear-gradient(135deg, #ffffff14 0 6px, transparent 6px 12px); }
+  .day small { display: block; font-size: 11px; color: var(--dim2); font-weight: 500; }
+  .oncelist { display: flex; flex-direction: column; gap: 6px; }
+  .oncelist button { display: flex; gap: 10px; align-items: center; text-align: left; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--card); color: var(--text); font-size: 14px; }
+  .oncelist button.past { opacity: .45; }
+  .oncelist button.sel { border-color: #fff; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   button.primary:not(.btn) { height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2f8f3e; color: #fff; font-weight: 600; }
   button.danger:not(.btn):not(.small) { height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--card2); color: var(--red-text); }
@@ -255,7 +261,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -1069,6 +1075,16 @@ const DAYS = ['Niedziela','Poniedziałek','Wtorek','Środa','Czwartek','Piątek'
 const ORDER = [1, 2, 3, 4, 5, 6, 0]; // pon..nd
 const SHORT = { 1: 'Pon', 2: 'Wt', 3: 'Śr', 4: 'Czw', 5: 'Pt', 6: 'Sob', 0: 'Nd' };
 const H0 = 7, H1 = 23;
+const ymdOf = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const fmtDate = (k) => { if (!k) return ''; const [y, m, d] = k.split('-').map(Number); return d + '.' + String(m).padStart(2, '0') + '.' + y; };
+// Czy termin obowiązuje danego dnia (tak samo jak na komputerze w kościele)
+function blockOnDate(r, k, dow) {
+  if (r.date) return k >= r.date && k <= (r.to || r.date);
+  if (Number(r.day) !== dow) return false;
+  return (!r.from || k >= r.from) && (!r.to || k <= r.to);
+}
+function weekStart(off) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * (off || 0)); return d; }
+S.calWeek = 0;
 const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const fmt = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 
@@ -1076,7 +1092,9 @@ function renderEventList() {
   const box = $('eventList'); box.innerHTML = '';
   S.events.forEach(ev => {
     const n = S.scenes.filter(s => s.event_id === ev.id).length;
-    const when = (ev.schedule || []).map(r => SHORT[r.day] + ' ' + r.start + '–' + r.end).join(', ') || 'tylko ręcznie';
+    const todayK = ymdOf(new Date());
+    const when = (ev.schedule || []).filter(r => !r.date || (r.to || r.date) >= todayK)
+      .map(r => (r.date ? '📅 ' + fmtDate(r.date).slice(0, -5) + (r.to && r.to !== r.date ? '–' + fmtDate(r.to).slice(0, -5) : '') : SHORT[r.day]) + ' ' + r.start + '–' + r.end).join(', ') || 'tylko ręcznie';
     const b = document.createElement('button');
     b.className = 'list-item' + (ev.id === S.eventId ? ' active' : '');
     b.style.height = '72px';
@@ -1095,8 +1113,11 @@ function renderEventEditor() {
   const ev = S.events.find(e => e.id === S.eventId);
   if (!ev) { box.innerHTML = '<div class="hint">Wybierz wydarzenie z listy albo dodaj nowe.</div>'; return; }
   if (!evDraft || evDraft.id !== ev.id) { evDraft = JSON.parse(JSON.stringify(ev)); evDraft.schedule = evDraft.schedule || []; }
-  const today = new Date().getDay();
+  const todayK = ymdOf(new Date());
   const hours = []; for (let h = H0; h <= H1; h += 2) hours.push(h);
+  const ws = weekStart(S.calWeek);
+  const cols = ORDER.map((dow, i) => { const d = new Date(ws); d.setDate(ws.getDate() + i); return { dow, k: ymdOf(d), d }; });
+  const once = evDraft.schedule.map((r, i) => ({ r, i })).filter(x => x.r.date).sort((a, b) => a.r.date.localeCompare(b.r.date));
   box.innerHTML = `
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <input type="color" id="evColor" value="${evDraft.color || '#3b82f6'}" style="width:52px;height:46px;border:1px solid var(--line2);border-radius:10px;background:none">
@@ -1104,35 +1125,41 @@ function renderEventEditor() {
       <button class="btn primary" id="evSave">Zapisz wydarzenie</button>
       <button class="small danger" id="evDel">Usuń</button>
     </div>
-    <div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0;font-size:18px">Plan tygodnia</h2>
-      <span class="hint">Dotknij pustego miejsca w kolumnie dnia, żeby dodać termin. Dotknij termin, żeby go zmienić.</span></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">Harmonogram</h2>
+      <button class="btn" id="wkPrev" style="height:38px" aria-label="Poprzedni tydzień">‹</button>
+      <b style="min-width:150px;text-align:center">${S.calWeek === 0 ? 'Ten tydzień' : fmtDate(cols[0].k).slice(0, -5) + ' – ' + fmtDate(cols[6].k)}</b>
+      <button class="btn" id="wkNext" style="height:38px" aria-label="Następny tydzień">›</button>
+      ${S.calWeek !== 0 ? '<button class="small" id="wkNow">dziś</button>' : ''}
+      <button class="btn" id="addOnce" style="height:38px;margin-left:auto">📅 + Jednorazowy termin</button></div>
+    <span class="hint">Dotknij pustego miejsca w kolumnie dnia — dodasz termin <b>co tydzień</b>. Terminy jednorazowe (z datą) mają kreskowaną ramkę i wygrywają z cotygodniowymi.</span>
     <div class="card" style="padding:14px 16px">
       <div class="cal">
-        <span></span>${ORDER.map(d => `<span class="day ${d === today ? 'today' : ''}">${SHORT[d]}</span>`).join('')}
+        <span></span>${cols.map(c => `<span class="day ${c.k === todayK ? 'today' : ''}">${SHORT[c.dow]}<small>${c.d.getDate()}.${String(c.d.getMonth() + 1).padStart(2, '0')}</small></span>`).join('')}
         <div style="position:relative;height:600px">${hours.map(h => `<span style="position:absolute;right:4px;top:${(h - H0) / (H1 - H0) * 100}%;transform:translateY(-50%);font-size:12px;color:#6f7682">${h}:00</span>`).join('')}</div>
-        ${ORDER.map(d => `<div class="calcol" data-day="${d}">${hours.map(h => `<div class="hl" style="top:${(h - H0) / (H1 - H0) * 100}%"></div>`).join('')}</div>`).join('')}
+        ${cols.map(c => `<div class="calcol" data-day="${c.dow}" data-date="${c.k}">${hours.map(h => `<div class="hl" style="top:${(h - H0) / (H1 - H0) * 100}%"></div>`).join('')}</div>`).join('')}
       </div>
     </div>
     <div id="blockEd"></div>
+    ${once.length ? `<div><h2 style="margin:0 0 8px;font-size:16px">Terminy jednorazowe</h2><div class="oncelist">${once.map(({ r, i }) => `<button data-once="${i}" class="${(r.to || r.date) < todayK ? 'past' : ''} ${S.blockSel === i ? 'sel' : ''}">📅 <b>${fmtDate(r.date)}${r.to && r.to !== r.date ? ' – ' + fmtDate(r.to) : ''}</b> <span class="muted">${r.start}–${r.end}</span>${r.scene && S.scenes.find(x => x.id === r.scene) ? `<span class="muted">💡 ${esc(S.scenes.find(x => x.id === r.scene).name)}</span>` : ''}${(r.to || r.date) < todayK ? '<span class="muted2" style="margin-left:auto">minęło</span>' : ''}</button>`).join('')}</div></div>` : ''}
     <div><button class="btn" id="evScenes">Pokaż sceny tego wydarzenia ›</button></div>`;
   // bloki: inne wydarzenia (wyblakłe) + to wydarzenie
   const place = (col, r, ev2, mine, idx) => {
     const a = toMin(r.start), b = toMin(r.end); if (a === null || b === null) return;
     const top = Math.max(0, (a - H0 * 60) / ((H1 - H0) * 60) * 100), bot = Math.min(100, ((b > a ? b : 24 * 60) - H0 * 60) / ((H1 - H0) * 60) * 100);
     const d = document.createElement('div');
-    d.className = 'blk' + (mine ? '' : ' other') + (mine && S.blockSel === idx ? ' sel' : '');
+    d.className = 'blk' + (mine ? '' : ' other') + (r.date ? ' once' : '') + (mine && S.blockSel === idx ? ' sel' : '');
     d.style.top = top + '%'; d.style.height = Math.max(4, bot - top) + '%';
     d.style.background = (ev2.color || '#3b82f6') + (mine ? 'cc' : '55'); d.style.border = '1px solid ' + (ev2.color || '#3b82f6');
     const scn = r.scene && S.scenes.find(x => x.id === r.scene);
-    d.innerHTML = `<b>${esc(ev2.name)}</b><span>${r.start}–${r.end}</span>${scn ? `<span>💡 ${esc(scn.name)}</span>` : ''}`;
+    d.innerHTML = `<b>${r.date ? '📅 ' : ''}${esc(ev2.name)}</b><span>${r.start}–${r.end}</span>${scn ? `<span>💡 ${esc(scn.name)}</span>` : ''}`;
     if (mine) d.onclick = (e) => { e.stopPropagation(); S.blockSel = idx; renderEventEditor(); };
     else d.onclick = (e) => e.stopPropagation();
     col.appendChild(d);
   };
   box.querySelectorAll('.calcol').forEach(col => {
-    const day = Number(col.dataset.day);
-    S.events.filter(e => e.id !== ev.id).forEach(e2 => (e2.schedule || []).filter(r => Number(r.day) === day).forEach(r => place(col, r, e2, false)));
-    evDraft.schedule.forEach((r, i) => { if (Number(r.day) === day) place(col, r, evDraft, true, i); });
+    const day = Number(col.dataset.day), k = col.dataset.date;
+    S.events.filter(e => e.id !== ev.id).forEach(e2 => (e2.schedule || []).filter(r => blockOnDate(r, k, day)).forEach(r => place(col, r, e2, false)));
+    evDraft.schedule.forEach((r, i) => { if (blockOnDate(r, k, day)) place(col, r, evDraft, true, i); });
     col.onclick = (e) => {
       const rect = col.getBoundingClientRect();
       const m = Math.round((H0 * 60 + (e.clientY - rect.top) / rect.height * (H1 - H0) * 60) / 30) * 30;
@@ -1140,32 +1167,60 @@ function renderEventEditor() {
       S.blockSel = evDraft.schedule.length - 1; evDraft._dirty = true; renderEventEditor();
     };
   });
+  $('wkPrev').onclick = () => { S.calWeek--; renderEventEditor(); };
+  $('wkNext').onclick = () => { S.calWeek++; renderEventEditor(); };
+  if ($('wkNow')) $('wkNow').onclick = () => { S.calWeek = 0; renderEventEditor(); };
+  const jumpTo = (k) => { const d = new Date(k + 'T12:00'); S.calWeek = Math.round((d - weekStart(0)) / (7 * 864e5) - ((d.getDay() + 6) % 7) / 7); };
+  $('addOnce').onclick = () => {
+    const k = S.calWeek === 0 ? todayK : cols[0].k;
+    evDraft.schedule.push({ date: k, start: '18:00', end: '20:00' });
+    S.blockSel = evDraft.schedule.length - 1; evDraft._dirty = true; renderEventEditor();
+  };
+  box.querySelectorAll('[data-once]').forEach(b => b.onclick = () => { S.blockSel = Number(b.dataset.once); jumpTo(evDraft.schedule[S.blockSel].date); renderEventEditor(); });
   // edycja wybranego terminu
   const r = S.blockSel !== null ? evDraft.schedule[S.blockSel] : null;
   if (r) {
-    $('blockEd').innerHTML = `<div class="card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <b>Termin:</b>
-      <select class="in" id="bDay">${ORDER.map(d => `<option value="${d}" ${Number(r.day) === d ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select>
-      od <input class="in" type="time" id="bFrom" value="${r.start}"> do <input class="in" type="time" id="bTo" value="${r.end}">
-      <button class="small danger" id="bDel">Usuń termin</button>
-      <div style="flex-basis:100%;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    const isOnce = !!r.date;
+    $('blockEd').innerHTML = `<div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <b>Termin:</b>
+        <div class="seg3" style="width:auto;white-space:nowrap"><button id="bWeekly" class="${isOnce ? '' : 'sel'}" style="padding:8px 14px">Co tydzień</button><button id="bOnce" class="${isOnce ? 'sel' : ''}" style="padding:8px 14px">📅 Jednorazowo</button></div>
+        <button class="small danger" id="bDel" style="margin-left:auto">Usuń termin</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        ${isOnce
+          ? `dzień <input class="in" type="date" id="bDate" value="${r.date}"> do <input class="in" type="date" id="bDateTo" value="${r.to || ''}" min="${r.date}" title="Zostaw puste, jeśli to jeden dzień"> <span class="hint">(„do” — gdy trwa kilka dni, np. konferencja; codziennie w tych samych godzinach)</span>`
+          : `<select class="in" id="bDay">${ORDER.map(d => `<option value="${d}" ${Number(r.day) === d ? 'selected' : ''}>${DAYS[d]}</option>`).join('')}</select>`}
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        godz. od <input class="in" type="time" id="bFrom" value="${r.start}"> do <input class="in" type="time" id="bTo" value="${r.end}">
+      </div>
+      ${isOnce ? '' : `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap" class="muted">obowiązuje od <input class="in" type="date" id="bValidFrom" value="${r.from || ''}"> do <input class="in" type="date" id="bValidTo" value="${r.to || ''}"> <span class="hint">(puste = zawsze; np. tylko w wakacje)</span></div>`}
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <b>Zapal scenę:</b>
         <select class="in" id="bScene" style="min-width:220px">${sceneChoice(ev, r.scene)}</select>
         ${r.scene ? `<label style="display:flex;align-items:center;gap:8px"><button class="toggle ${r.off !== false ? 'on' : ''}" id="bOff" aria-label="Zgaś na końcu"></button> na końcu terminu zgaś płynnie</label>` : ''}
       </div>
-      <span class="hint" style="flex-basis:100%">${r.scene ? 'O ' + r.start + ' komputer w kościele sam zapali tę scenę' + (r.off !== false ? ', a o ' + r.end + ' zgasi światła.' : '.') + ' ' : 'Bez sceny termin tylko ustawia zestaw scen na ekranie i Stream Decku. '}Pamiętaj: „Zapisz wydarzenie”, a potem „Opublikuj”.</span></div>`;
-    $('bScene').onchange = (e) => { if (e.target.value) r.scene = e.target.value; else { delete r.scene; delete r.off; } evDraft._dirty = true; renderEventEditor(); };
-    if ($('bOff')) $('bOff').onclick = () => { r.off = r.off === false ? true : false; evDraft._dirty = true; renderEventEditor(); };
-    $('bDay').onchange = (e) => { r.day = Number(e.target.value); evDraft._dirty = true; renderEventEditor(); };
-    $('bFrom').onchange = (e) => { r.start = e.target.value; evDraft._dirty = true; renderEventEditor(); };
-    $('bTo').onchange = (e) => { r.end = e.target.value; evDraft._dirty = true; renderEventEditor(); };
-    $('bDel').onclick = () => { evDraft.schedule.splice(S.blockSel, 1); S.blockSel = null; evDraft._dirty = true; renderEventEditor(); };
+      <span class="hint">${isOnce ? `Tylko ${fmtDate(r.date)}${r.to && r.to !== r.date ? ' – ' + fmtDate(r.to) + ' (codziennie)' : ''}, ${r.start}–${r.end}. W tym czasie wygrywa z cotygodniowymi terminami. ` : ''}${r.scene ? 'O ' + r.start + ' komputer sam zapali tę scenę' + (r.off !== false ? ', a o ' + r.end + ' zgasi światła.' : '.') + ' ' : 'Bez sceny termin tylko ustawia zestaw scen na ekranie i Stream Decku. '}Pamiętaj: „Zapisz wydarzenie”, a potem „Opublikuj”.</span></div>`;
+    const ch = () => { evDraft._dirty = true; renderEventEditor(); };
+    $('bScene').onchange = (e) => { if (e.target.value) r.scene = e.target.value; else { delete r.scene; delete r.off; } ch(); };
+    if ($('bOff')) $('bOff').onclick = () => { r.off = r.off === false ? true : false; ch(); };
+    $('bWeekly').onclick = () => { if (!r.date) return; const d = new Date(r.date + 'T12:00'); r.day = d.getDay(); delete r.date; delete r.to; ch(); };
+    $('bOnce').onclick = () => { if (r.date) return; const c = cols.find(x => x.dow === Number(r.day)); r.date = c && c.k >= todayK ? c.k : todayK; delete r.day; delete r.from; delete r.to; ch(); };
+    if ($('bDay')) $('bDay').onchange = (e) => { r.day = Number(e.target.value); ch(); };
+    if ($('bDate')) $('bDate').onchange = (e) => { if (!e.target.value) return; r.date = e.target.value; if (r.to && r.to < r.date) delete r.to; jumpTo(r.date); ch(); };
+    if ($('bDateTo')) $('bDateTo').onchange = (e) => { if (e.target.value && e.target.value > r.date) r.to = e.target.value; else delete r.to; ch(); };
+    if ($('bValidFrom')) $('bValidFrom').onchange = (e) => { if (e.target.value) r.from = e.target.value; else delete r.from; ch(); };
+    if ($('bValidTo')) $('bValidTo').onchange = (e) => { if (e.target.value) r.to = e.target.value; else delete r.to; ch(); };
+    $('bFrom').onchange = (e) => { r.start = e.target.value; ch(); };
+    $('bTo').onchange = (e) => { r.end = e.target.value; ch(); };
+    $('bDel').onclick = () => { evDraft.schedule.splice(S.blockSel, 1); S.blockSel = null; ch(); };
   }
   if (evDraft._dirty) $('evSave').textContent = 'Zapisz wydarzenie *';
   $('evName').oninput = () => { evDraft.name = $('evName').value; evDraft._dirty = true; $('evSave').textContent = 'Zapisz wydarzenie *'; };
   $('evColor').oninput = () => { evDraft.color = $('evColor').value; evDraft._dirty = true; $('evSave').textContent = 'Zapisz wydarzenie *'; };
   $('evSave').onclick = async () => {
-    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule.map(({ day, start, end, scene, off }) => Object.assign({ day, start, end }, scene ? { scene, off: off !== false } : {})) }).eq('id', ev.id).select(), 'zapis wydarzenia');
+    const rows = await q(sb.from('events').update({ name: evDraft.name, color: evDraft.color, schedule: evDraft.schedule.map(({ day, date, from, to, start, end, scene, off }) => Object.assign(date ? { date } : { day }, { start, end }, to ? { to } : {}, !date && from ? { from } : {}, scene ? { scene, off: off !== false } : {})) }).eq('id', ev.id).select(), 'zapis wydarzenia');
     Object.assign(ev, rows[0]); evDraft = null; markChanged(); renderEventList(); renderEventEditor(); renderSceneFilter(); toast('Zapisano wydarzenie — pamiętaj o „Opublikuj”');
   };
   $('evDel').onclick = async () => {

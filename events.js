@@ -10,6 +10,27 @@ function toMin(hhmm) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
+const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
+// Czy termin obowiązuje danego dnia (kalendarzowo)?
+//  - jednorazowy: { date: 'RRRR-MM-DD', to?: 'RRRR-MM-DD' } — każdy dzień od date do to
+//  - cotygodniowy: { day: 0..6, from?, to? } — w ten dzień tygodnia, opcjonalnie tylko w zakresie dat
+function onDate(s, d) {
+  const k = ymd(d);
+  if (s.date) return k >= s.date && k <= (s.to || s.date);
+  if (s.day === undefined || s.day === null || Number(s.day) !== d.getDay()) return false;
+  return (!s.from || k >= s.from) && (!s.to || k <= s.to);
+}
+// Czy termin trwa w tej chwili (także przez północ — liczy się dzień rozpoczęcia)
+function blockActive(s, now) {
+  const a = toMin(s.start), b = toMin(s.end);
+  if (a === null || b === null) return false;
+  const min = now.getHours() * 60 + now.getMinutes();
+  if (onDate(s, now) && (a <= b ? (min >= a && min < b) : min >= a)) return true;
+  if (a > b && min < b) { const y = new Date(now); y.setDate(y.getDate() - 1); return onDate(s, y); }
+  return false;
+}
+
 class EventState {
   constructor() {
     this.manual = null;       // { id: string|null, until: timestamp }  (id null = "bez wydarzenia")
@@ -20,30 +41,23 @@ class EventState {
   }
 
   scheduled(snapshot, now = new Date()) {
-    const day = now.getDay();
-    const min = now.getHours() * 60 + now.getMinutes();
-    for (const ev of this.events(snapshot)) {
-      for (const s of ev.schedule || []) {
-        const a = toMin(s.start), b = toMin(s.end);
-        if (Number(s.day) !== day || a === null || b === null) continue;
-        if (a <= b ? (min >= a && min < b) : (min >= a || min < b)) return ev;
-      }
-    }
-    return null;
+    const c = this.currentBlock(snapshot, now);
+    return c ? c.ev : null;
   }
 
-  // Termin z harmonogramu, który trwa teraz (z informacją, jaką scenę zapalić)
+  // Termin z harmonogramu, który trwa teraz (z informacją, jaką scenę zapalić).
+  // Jednorazowe terminy (z datą) mają pierwszeństwo przed cotygodniowymi.
   currentBlock(snapshot, now = new Date()) {
-    const day = now.getDay();
-    const min = now.getHours() * 60 + now.getMinutes();
+    let weekly = null;
     for (const ev of this.events(snapshot)) {
       for (const s of ev.schedule || []) {
-        const a = toMin(s.start), b = toMin(s.end);
-        if (Number(s.day) !== day || a === null || b === null) continue;
-        if (a <= b ? (min >= a && min < b) : (min >= a || min < b)) return { ev, block: s, key: [ev.id, s.day, s.start, s.end, s.scene || ''].join('|') };
+        if (!blockActive(s, now)) continue;
+        const hit = { ev, block: s, key: [ev.id, s.date || s.day, s.start, s.end, s.scene || ''].join('|') };
+        if (s.date) return hit;
+        if (!weekly) weekly = hit;
       }
     }
-    return null;
+    return weekly;
   }
 
   setManual(id) {
@@ -85,4 +99,4 @@ class EventState {
   }
 }
 
-module.exports = { EventState, toMin };
+module.exports = { EventState, toMin, blockActive, onDate };
