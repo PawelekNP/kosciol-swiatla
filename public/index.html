@@ -47,6 +47,14 @@
   .vslider div { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(var(--gold-2), var(--gold-1)); }
   .fade { height: 72px; border-radius: 16px; font-size: 18px; }
   .rhythm { display: flex; gap: 10px; }
+  .house { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .house .top { display: flex; align-items: center; gap: 8px; }
+  .house .top b { font-size: 15px; font-weight: 600; color: var(--dim); flex: 1; white-space: nowrap; }
+  .house .top span { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .hbar { position: relative; height: 56px; border-radius: 14px; background: #1b1f26; border: 1px solid var(--line2); overflow: hidden; touch-action: none; cursor: pointer; }
+  .hbar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #6b5a2a, #f5d27a); border-radius: 14px 0 0 14px; pointer-events: none; }
+  .hbar em { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+  .house .scn { height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line2); background: #1f232b; color: var(--dim); font-size: 13px; }
   .tap { flex: 1; height: 72px; border-radius: 16px; border: 1px solid #4b3a7a; background: #221a36; color: #ddd0ff; font-size: 22px; font-weight: 800; letter-spacing: .06em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   .tap small { font-size: 13px; font-weight: 500; color: #a99bd6; font-variant-numeric: tabular-nums; }
   .tap.flash { background: #3a2a63; }
@@ -75,6 +83,7 @@
     .pm button { width: 52px; height: 52px; font-size: 26px; }
     .vslider { min-height: 90px; width: 56px; }
     .tap, .mic { height: 60px; } .mic { width: 60px; }
+    .house { padding: 10px 14px; gap: 6px; } .hbar { height: 46px; }
     .fade { height: 54px; font-size: 16px; }
     .off { height: 64px; font-size: 19px; }
   }
@@ -142,6 +151,11 @@
         <div class="vslider" id="mSlider" role="slider" aria-label="Jasność wszystkiego" tabindex="0"><div id="mFill" style="height:100%"></div></div>
       </div>
     </section>
+    <section class="card house hidden" id="house">
+      <div class="top"><b>💡 Światło na sali</b><span id="houseVal">0%</span></div>
+      <div style="display:flex;gap:8px"><div class="hbar" id="hbar" style="flex:1" aria-label="Światło na sali — przesuń palcem"><i id="hFill"></i><em id="hHint">przesuń palcem</em></div>
+      <button class="scn hidden" id="houseScene" title="Wróć do poziomu ustawionego w scenie" aria-label="Jak w scenie" style="height:auto;width:52px;font-size:20px">↺</button></div>
+    </section>
     <div class="rhythm">
       <button class="tap" id="tap" aria-label="Stukaj w rytm muzyki">TAP<small id="bpm">stukaj w rytm</small></button>
       <button class="mic" id="mic" aria-label="Mikrofon — światła reagują na muzykę" title="Mikrofon: światła reagują na muzykę (efekty „Muzyka”)">🎤<i id="micLvl"></i></button>
@@ -184,7 +198,7 @@ function render() {
     pb.innerHTML = '⏳ Czekają nowe sceny — wejdą po zakończeniu wydarzenia. <button class="btn" style="height:40px;margin-left:auto" id="applyP">Wczytaj teraz</button>';
     $('applyP').onclick = () => Live.post('/api/pending/apply');
   } else pb.classList.add('hidden');
-  renderScenes(); renderMaster(); renderEvents(); renderRhythm();
+  renderScenes(); renderMaster(); renderEvents(); renderRhythm(); renderHouse();
 }
 
 function renderScenes() {
@@ -244,6 +258,33 @@ $('mDown').onclick = () => sendMaster((masterLocal ?? S.player.master) - 10);
 
 $('off').onclick = () => Live.post('/api/blackout', { fade_ms: 0 });
 $('fadeOff').onclick = () => Live.post('/api/blackout', { fade_ms: 3000 });
+
+// --- światło na sali (suwak zawsze pod ręką)
+let houseLocal = null, houseTimer = null, houseSendT = 0;
+function setHouseUi(v, override) {
+  $('houseVal').textContent = Math.round(v) + '%'; $('hFill').style.width = v + '%';
+  $('hHint').textContent = override ? 'ustawione ręcznie' : 'jak w scenie';
+  $('houseScene').classList.toggle('hidden', !override);
+}
+function renderHouse() {
+  const h = S.player.house;
+  $('house').classList.toggle('hidden', !h);
+  if (h && houseLocal === null) setHouseUi(h.level, h.override);
+}
+function sendHouse(v, force) {
+  v = Math.max(0, Math.min(100, Math.round(v))); houseLocal = v; setHouseUi(v, true);
+  const now = Date.now();
+  if (force || now - houseSendT > 80) { houseSendT = now; Live.post('/api/house', { value: v }); }
+  clearTimeout(houseTimer); houseTimer = setTimeout(() => { Live.post('/api/house', { value: houseLocal }); houseLocal = null; }, 600);
+}
+(() => {
+  const bar = $('hbar'); let drag = false;
+  const at = (e) => { const r = bar.getBoundingClientRect(); return (e.clientX - r.left) / r.width * 100; };
+  bar.addEventListener('pointerdown', e => { drag = true; bar.setPointerCapture(e.pointerId); sendHouse(at(e)); });
+  bar.addEventListener('pointermove', e => { if (drag) sendHouse(at(e)); });
+  bar.addEventListener('pointerup', e => { drag = false; sendHouse(at(e), true); });
+  $('houseScene').onclick = () => { houseLocal = null; Live.post('/api/house', { value: null }); };
+})();
 
 // --- rytm: TAP (stukanie w rytm) i mikrofon
 function renderRhythm() {

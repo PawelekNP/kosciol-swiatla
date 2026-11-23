@@ -206,6 +206,7 @@
       </div>
       <div class="hint">Adres musi się zgadzać z adresem ustawionym na lampie. Lampy z tym samym adresem świecą tak samo.</div>
       <table><thead><tr><th>Nazwa</th><th>Typ</th><th>Adres</th><th>Kanały</th><th>Grupa</th><th></th></tr></thead><tbody id="fixtureRows"></tbody></table>
+      <p class="hint" style="margin:8px 0 0">💡 <b>sala</b> — zaznacz lampy, które oświetlają salę (np. reflektory w dimmerze). Na ekranie sterowania pojawi się dla nich suwak „Światło na sali”, dostępny zawsze. W scenach ustawiasz je normalnie; suwak działa do włączenia kolejnej sceny.</p>
       <div class="err" id="fixtureErr"></div>
       <h2 style="margin:12px 0 0;display:flex;align-items:center;gap:12px">Plan sali <button class="btn" id="go3d" style="height:38px;font-size:14px">Ustaw w 3D (ekran, krata, wysokości) →</button></h2>
       <div class="hint">Przeciągnij lampy tak, jak wiszą w kościele. Ten plan widać w edytorze scen.</div>
@@ -261,7 +262,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -1292,7 +1293,12 @@ function renderFixtures() {
       <td><input type="number" min="1" max="512" data-k="address" value="${f.address}"></td>
       <td class="hint" data-range>${f.address}–${f.address + Math.max(1, t.channels.length) - 1}</td>
       <td><input type="text" data-k="grp" value="${esc(f.grp || '')}" style="width:130px"></td>
-      <td class="row" style="flex-wrap:nowrap">${Render.isHead(t) ? `<button class="small ${f.opts && f.opts.invPan ? 'sel' : ''}" data-inv="invPan" title="Odwróć obrót (np. głowa wisi tyłem)">↔ odwróć</button><button class="small ${f.opts && f.opts.invTilt ? 'sel' : ''}" data-inv="invTilt" title="Odwróć pochylenie (np. głowa wisi do góry nogami)">↕ odwróć</button>` : ''}<span class="hint" data-st style="width:80px"></span><button class="small danger" data-a="del" aria-label="Usuń lampę">🗑</button></td>`;
+      <td class="row" style="flex-wrap:nowrap">${Render.isHead(t) ? '' : `<button class="small ${f.opts && f.opts.house ? 'sel' : ''}" data-house title="Światło na sali — na ekranie sterowania będzie dla niej osobny suwak, dostępny zawsze">💡 sala</button>`}${Render.isHead(t) ? `<button class="small ${f.opts && f.opts.invPan ? 'sel' : ''}" data-inv="invPan" title="Odwróć obrót (np. głowa wisi tyłem)">↔ odwróć</button><button class="small ${f.opts && f.opts.invTilt ? 'sel' : ''}" data-inv="invTilt" title="Odwróć pochylenie (np. głowa wisi do góry nogami)">↕ odwróć</button>` : ''}<span class="hint" data-st style="width:80px"></span><button class="small danger" data-a="del" aria-label="Usuń lampę">🗑</button></td>`;
+    tr.querySelectorAll('[data-house]').forEach(b => b.onclick = async () => {
+      f.opts = f.opts || {}; f.opts.house = !f.opts.house;
+      b.classList.toggle('sel', f.opts.house);
+      await saveOpts(f); toast(f.opts.house ? `„${f.name}” — światło na sali (suwak na ekranie sterowania)` : `„${f.name}” — już nie w suwaku „sala”`);
+    });
     tr.querySelectorAll('[data-inv]').forEach(b => b.onclick = async () => {
       f.opts = f.opts || {}; f.opts[b.dataset.inv] = !f.opts[b.dataset.inv];
       b.classList.toggle('sel', f.opts[b.dataset.inv]);

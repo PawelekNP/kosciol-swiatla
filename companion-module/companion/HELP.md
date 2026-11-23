@@ -12,3 +12,5 @@
 Zmienne: `scene_1`…`scene_16` (nazwy), `scene_active`, `event`, `master`.
 
 **Rytm:** przycisk „TAP — stukaj w rytm” (kategoria *Rytm*). Stuknij 4–8 razy w rytm muzyki — efekty z opcją „w rytm muzyki” złapią tempo. „Rytm OFF” wyłącza.
+
+**Światło na sali:** kategoria *Światło na sali* — Sala ☀+ / ☀− / 100% / 0%. Działa dla lamp oznaczonych w panelu jako „💡 sala”.

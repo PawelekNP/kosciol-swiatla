@@ -338,6 +338,19 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(204); return res.end();
     }
     if (url.pathname === '/api/off') { player.blackout(Number(url.searchParams.get('fade') || 0)); return sendJson(res, 200, { ok: true }); }
+    // ---- światło na sali (suwak) ----
+    if ((m = url.pathname.match(/^\/api\/house\/(up|down|scene|\d+)$/))) {
+      const st = player.status().house;
+      if (!st) return sendJson(res, 404, { error: 'Żadna lampa nie jest oznaczona jako „światło na sali”' });
+      if (m[1] === 'scene') player.houseRelease();
+      else player.setHouse(m[1] === 'up' ? st.level + 10 : m[1] === 'down' ? st.level - 10 : Number(m[1]));
+      return sendJson(res, 200, player.status().house);
+    }
+    if (url.pathname === '/api/house' && req.method === 'POST') {
+      const { value } = await readBody(req);
+      if (value === null || value === 'scene') player.houseRelease(); else player.setHouse(value);
+      return sendJson(res, 200, player.status().house || {});
+    }
     if ((m = url.pathname.match(/^\/api\/master\/(up|down|\d+)$/))) {
       const v = m[1] === 'up' ? player.master + 10 : m[1] === 'down' ? player.master - 10 : Number(m[1]);
       player.setMaster(v);

@@ -171,6 +171,7 @@ class SwiatlaInstance extends InstanceBase {
 		v.master = Math.round(st.player.master)
 		v.lamps = st.dmx && st.dmx.connected ? 'OK' : 'BRAK'
 		v.bpm = st.player.bpm ? Math.round(st.player.bpm) : 0
+		v.house = st.player.house ? st.player.house.level + '%' : '—'
 		this.setVariableValues(v)
 	}
 
@@ -197,6 +198,7 @@ class SwiatlaInstance extends InstanceBase {
 			{ variableId: 'master', name: 'Jasność wszystkiego (%)' },
 			{ variableId: 'lamps', name: 'Połączenie z lampami (OK/BRAK)' },
 			{ variableId: 'bpm', name: 'Rytm (BPM, 0 = wyłączony)' },
+			{ variableId: 'house', name: 'Światło na sali (%)' },
 		)
 		this.setVariableDefinitions(vars)
 
@@ -242,6 +244,19 @@ class SwiatlaInstance extends InstanceBase {
 				],
 				callback: async (a) => {
 					await this.call('/api/master/' + (a.options.mode === 'set' ? Math.round(a.options.value) : a.options.mode))
+				},
+			},
+			house: {
+				name: 'Światło na sali: jaśniej / ciemniej / ustaw / jak w scenie',
+				options: [
+					{ type: 'dropdown', id: 'op', label: 'Co zrobić', default: 'up', choices: [
+						{ id: 'up', label: 'Jaśniej (+10%)' }, { id: 'down', label: 'Ciemniej (−10%)' },
+						{ id: 'set', label: 'Ustaw na…' }, { id: 'scene', label: 'Jak w scenie' } ] },
+					{ type: 'number', id: 'value', label: 'Poziom % (dla „Ustaw na…”)', default: 100, min: 0, max: 100, isVisible: (o) => o.op === 'set' },
+				],
+				callback: async (a) => {
+					const op = a.options.op
+					await this.call('/api/house/' + (op === 'set' ? Math.round(a.options.value || 0) : op))
 				},
 			},
 			tap: {
@@ -383,6 +398,17 @@ class SwiatlaInstance extends InstanceBase {
 			style: { text: `TAP\n$(${L}:bpm) BPM`, size: '18', color: C.white, bgcolor: 0x3a2a63 },
 			steps: [{ down: [{ actionId: 'tap', options: {} }], up: [] }],
 			feedbacks: [],
+		}
+		const L2 = L
+		for (const [id, name, op, value] of [['house_up', 'Sala ☀+', 'up'], ['house_down', 'Sala ☀−', 'down'], ['house_full', 'Sala 100%', 'set', 100], ['house_off', 'Sala 0%', 'set', 0]]) {
+			presets[id] = {
+				type: 'button',
+				category: 'Światło na sali',
+				name,
+				style: { text: `${name}\n$(${L2}:house)`, size: '14', color: C.white, bgcolor: C.gold },
+				steps: [{ down: [{ actionId: 'house', options: { op, value: value ?? 100 } }], up: [] }],
+				feedbacks: [],
+			}
 		}
 		presets.bpm_off = {
 			type: 'button',
