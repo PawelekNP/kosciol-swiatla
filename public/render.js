@@ -132,10 +132,12 @@
     chase: 'Pościg', bounce: 'Odbijanie', center: 'Od środka', alternate: 'Na zmianę', randomcolor: 'Losowe kolory',
     sparkle: 'Iskrzenie', flash: 'Błysk i wygaszanie', meter: 'Ładowanie', strobe: 'Strobo',
     sound: 'Muzyka — pulsowanie', soundbar: 'Muzyka — słupek',
-    circle: 'Koło', eight: 'Ósemka', sway: 'Lewo – prawo', nod: 'Góra – dół', search: 'Szukanie'
+    circle: 'Koło', eight: 'Ósemka', sway: 'Lewo – prawo', nod: 'Góra – dół', search: 'Szukanie',
+    square: 'Kwadrat', triangle: 'Trójkąt', spiral: 'Spirala', zigzag: 'Zygzak', pendulum: 'Wahadło',
+    flower: 'Rozeta', cross: 'Na krzyż', ballyhoo: 'Szaleństwo'
   };
   // Animacje ruchu głów (działają tylko na lampach z pan/tilt)
-  const MOVE = { circle: 1, eight: 1, sway: 1, nod: 1, search: 1 };
+  const MOVE = { circle: 1, eight: 1, sway: 1, nod: 1, search: 1, square: 1, triangle: 1, spiral: 1, zigzag: 1, pendulum: 1, flower: 1, cross: 1, ballyhoo: 1 };
   EFFECTS.palette = 'Przejście kolorów (paleta)';
   // Animacje (ruch i jasność) — do wyboru w panelu w sekcji "Animacja".
   // Efekty kolorowe (tęcza, gradient, zorza…) są teraz w sekcji "Kolor" jako palety; stare sceny z nimi nadal działają.
@@ -143,7 +145,7 @@
     ['Spokojne', ['breathe', 'wave', 'candle', 'sunrise']],
     ['Dynamiczne', ['chase', 'bounce', 'center', 'alternate', 'sparkle', 'flash', 'meter', 'strobe']],
     ['Na żywo (mikrofon)', ['sound', 'soundbar']],
-    ['Ruch głów', ['circle', 'eight', 'sway', 'nod', 'search']]
+    ['Ruch głów', ['circle', 'eight', 'sway', 'nod', 'cross', 'pendulum', 'square', 'triangle', 'spiral', 'zigzag', 'flower', 'search', 'ballyhoo']]
   ];
   const COLOR_FX = { rainbow: 1, colorwave: 1, gradient: 1, aurora: 1, randomcolor: 1, ocean: 1, palette: 1 };
 
@@ -405,10 +407,29 @@
         case 'sway': dp = Math.sin(ph); break;
         case 'nod': dt = Math.sin(ph); break;
         case 'search': { const sd = (f.address * 31) | 0; dp = 2 * smoothNoise(sd, t / period) - 1; dt = 2 * smoothNoise(sd + 7, t / period) - 1; break; }
+        case 'square': case 'triangle': {
+          // po obwodzie wielokąta (stała prędkość)
+          const P = fx.type === 'square' ? [[-1, -1], [1, -1], [1, 1], [-1, 1]] : [[0, -1], [1, 1], [-1, 1]];
+          const u = frac(ph / (2 * Math.PI)) * P.length, i = Math.floor(u), f2 = u - i, a = P[i], b = P[(i + 1) % P.length];
+          dp = a[0] + (b[0] - a[0]) * f2; dt = a[1] + (b[1] - a[1]) * f2; break;
+        }
+        case 'spiral': { const r = 0.5 - 0.5 * Math.cos(ph / 4); dp = r * Math.sin(ph); dt = r * Math.cos(ph); break; }
+        case 'zigzag': { const tri = (x) => 1 - 4 * Math.abs(frac(x) - 0.5); dp = tri(ph / (2 * Math.PI) + 0.25); dt = tri(ph / (2 * Math.PI) * 4); break; }
+        case 'pendulum': { const sn = Math.sin(ph); dp = Math.tanh(2.2 * sn) / Math.tanh(2.2); dt = 0.35 - 0.7 * (1 - dp * dp); break; }
+        case 'flower': { const r = Math.cos(3 * ph); dp = r * Math.cos(ph); dt = r * Math.sin(ph); break; }
+        case 'cross': dp = Math.sin(ph); dt = Math.sin(ph); break;
+        case 'ballyhoo': dp = Math.sin(ph) * Math.cos(ph * 0.37); dt = Math.sin(ph * 1.7 + 1); break;
       }
       if (fx.mirror && k % 2 === 0) dp = -dp;                        // lustrzane odbicie co drugiej głowy
-      if (pan !== null) pan = c01(pan + dp * amp);
-      if (tilt !== null) tilt = c01(tilt + dt * amp);
+      if (Array.isArray(fx.area) && fx.area.length === 4) {
+        // ruch tylko w wybranym obszarze (prostokąt na polu celowania): wzór wypełnia cały obszar
+        const [x0, y0, x1, y1] = fx.area;
+        if (pan !== null) pan = c01((x0 + x1) / 2 + dp * Math.abs(x1 - x0) / 2);
+        if (tilt !== null) tilt = c01((y0 + y1) / 2 + dt * Math.abs(y1 - y0) / 2);
+      } else {
+        if (pan !== null) pan = c01(pan + dp * amp);
+        if (tilt !== null) tilt = c01(tilt + dt * amp);
+      }
     }
     const [pp, tt] = physical(o, pan, tilt);
     writePT(pt, cur, 0, pp, tt);
