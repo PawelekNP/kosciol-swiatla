@@ -288,7 +288,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 const { createClient } = window.supabase;
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 const sb = createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey);
 const $ = (id) => document.getElementById(id);
 const KINDS = [
@@ -370,10 +370,19 @@ function fromHex(h) { return [1,3,5].map(i => parseInt(h.slice(i,i+2),16)); }
 function rgbCss(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
 function typeById(id) { return S.types.find(t => t.id === id) || { name:'?', channels:[] }; }
 async function q(promise, what) {
-  const { data, error } = await promise;
+  let { data, error } = await promise;
+  // komputer był uśpiony i logowanie wygasło — odśwież po cichu i spróbuj jeszcze raz
+  if (error && /JWT expired|jwt/i.test(error.message || '')) {
+    const r = await sb.auth.refreshSession();
+    if (!r.error) ({ data, error } = await promise);
+    else { toast('Sesja wygasła — zaloguj się ponownie'); setTimeout(() => location.reload(), 1500); }
+  }
   if (error) { toast('Błąd: ' + (what ? what + ' — ' : '') + error.message); throw error; }
   return data;
 }
+
+// po wybudzeniu komputera / powrocie do karty odśwież logowanie
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sb.auth.refreshSession().catch(() => {}); });
 
 // ---------- logowanie ----------
 $('loginBtn').onclick = async () => {
